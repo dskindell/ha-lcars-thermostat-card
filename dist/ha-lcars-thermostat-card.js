@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -172,6 +172,15 @@ export function humidityLimits(attrs, config = {}) {
     min: Number(attrs?.min_humidity ?? 30),
     max: Number(attrs?.max_humidity ?? 99),
   };
+}
+
+/**
+ * Narrowest a mode button may get so its name still fits: the buttons share
+ * one row while they fit and wrap onto more rows when the card is narrow.
+ */
+export function pillMinWidth(names) {
+  const longest = Math.max(0, ...names.map((n) => String(n).length));
+  return Math.max(64, Math.ceil(longest * 6.5 + 20));
 }
 
 /** Options to show for a mode group: entity list, filtered and ordered by config. */
@@ -801,14 +810,15 @@ export class LcarsThermostatCard extends Base {
         .join('');
       return `<div class="group">${label}<select data-act="mode" data-group="${group}">${opts}</select></div>`;
     }
+    const names = options.map((o) => prettyName(o, c.names));
     const btns = options
-      .map((o) => {
+      .map((o, i) => {
         const on = o === current;
         const col = colorFor(o, c);
-        return `<button class="pill ${on ? 'on' : ''}" style="--c:${col}" data-act="mode" data-group="${group}" data-value="${esc(o)}" aria-pressed="${on}">${esc(prettyName(o, c.names))}</button>`;
+        return `<button class="pill ${on ? 'on' : ''}" style="--c:${col}" data-act="mode" data-group="${group}" data-value="${esc(o)}" aria-pressed="${on}" title="${esc(names[i])}"><span>${esc(names[i])}</span></button>`;
       })
       .join('');
-    return `<div class="group">${label}<div class="pills" style="--n:${options.length}">${btns}</div></div>`;
+    return `<div class="group">${label}<div class="pills" style="--min:${pillMinWidth(names)}px">${btns}</div></div>`;
   }
 
   _renderSensors() {
@@ -941,8 +951,9 @@ const STYLE = `<style>
 @media (prefers-reduced-motion: reduce) { .sval.pending { animation:none; text-decoration:underline; } }
 .group { display:flex; flex-direction:column; gap:4px; }
 .glabel { color:var(--lbl); font-size:13px; }
-.pills { display:grid; grid-template-columns:repeat(var(--n), minmax(0,1fr)); gap:6px; }
-.pill { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; text-align:right; padding:0 14px 4px; display:flex; align-items:flex-end; justify-content:flex-end; cursor:pointer; white-space:nowrap; overflow:hidden; }
+.pills { display:grid; grid-template-columns:repeat(auto-fit, minmax(var(--min, 76px), 1fr)); gap:6px; }
+.pill { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; text-align:right; padding:0 10px 4px; display:flex; align-items:flex-end; justify-content:flex-end; cursor:pointer; white-space:nowrap; overflow:hidden; min-width:0; }
+.pill > span { overflow:hidden; text-overflow:ellipsis; }
 .pill.on { background:var(--c); color:var(--lcars-text-dark, #000); }
 .pill:active { filter:brightness(1.3); }
 .viewtoggle { display:flex; justify-content:flex-end; gap:6px; margin-bottom:-8px; }

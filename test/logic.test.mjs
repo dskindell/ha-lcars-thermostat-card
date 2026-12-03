@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   barView,
+  pillMinWidth,
   hasViewToggle,
   humidityLimits,
   adjustRange,
@@ -125,4 +126,11 @@ test('humidityLimits: config step, entity range, defaults', () => {
   assert.deepEqual(humidityLimits({ min_humidity: 30, max_humidity: 99 }), { step: 1, min: 30, max: 99 });
   assert.deepEqual(humidityLimits({ target_humidity_step: 5 }, {}), { step: 5, min: 30, max: 99 });
   assert.deepEqual(humidityLimits({}, { humidity_step: 2 }), { step: 2, min: 30, max: 99 });
+});
+
+test('pillMinWidth grows with the longest name and has a floor', () => {
+  assert.equal(pillMinWidth(['OFF', 'HEAT']), 64);
+  assert.equal(pillMinWidth(['HEAT·COOL', 'OFF']), 79);
+  assert.ok(pillMinWidth(['SUPERPOWERFUL']) > pillMinWidth(['HEAT·COOL']));
+  assert.equal(pillMinWidth([]), 64);
 });
