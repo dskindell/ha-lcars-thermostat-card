@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.2.1';
+export const VERSION = '0.2.2';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -181,6 +181,12 @@ export function humidityLimits(attrs, config = {}) {
 export function pillMinWidth(names) {
   const longest = Math.max(0, ...names.map((n) => String(n).length));
   return Math.max(64, Math.ceil(longest * 6.5 + 20));
+}
+
+/** One tick on the bar's scale; labels at the ends are kept inside the card. */
+function tickHtmlFor(pos, text) {
+  const edge = pos < 3 ? ' start' : pos > 97 ? ' end' : '';
+  return `<div class="tick${edge}" style="left:${pos}%"><span>${esc(text)}</span></div>`;
 }
 
 /** Options to show for a mode group: entity list, filtered and ordered by config. */
@@ -686,7 +692,7 @@ export class LcarsThermostatCard extends Base {
     const c = this._config;
     const tickList = ticks(min, max, c.layout === 'compact' ? 6 : 12);
     const tickHtml = tickList
-      .map((t) => `<div class="tick" style="left:${percent(t, min, max)}%"><span>${esc(formatNumber(t, decimalsForStep(t)))}</span></div>`)
+      .map((t) => tickHtmlFor(percent(t, min, max), formatNumber(t, decimalsForStep(t))))
       .join('');
     let fill = '';
     let caps = '';
@@ -738,7 +744,7 @@ export class LcarsThermostatCard extends Base {
     const target = Number(this._pending?.humidity ?? a.humidity);
     const col = colorFor('humidity', c);
     const tickHtml = ticks(min, max, c.layout === 'compact' ? 6 : 12)
-      .map((t) => `<div class="tick" style="left:${percent(t, min, max)}%"><span>${esc(formatNumber(t, 0))}%</span></div>`)
+      .map((t) => tickHtmlFor(percent(t, min, max), `${formatNumber(t, 0)}%`))
       .join('');
     const p = percent(target, min, max);
     const fill = `<div class="band" style="left:0;width:${p}%;background:${col};opacity:.55"></div><div class="edge" style="left:${p}%;background:${col}"></div>`;
@@ -948,6 +954,8 @@ const STYLE = `<style>
 .ticks { position:relative; height:16px; margin-top:4px; font-size:11px; color:var(--lbl); }
 .tick { position:absolute; transform:translateX(-50%); }
 .tick::before { content:''; position:absolute; left:50%; top:-6px; width:1px; height:5px; background:var(--lbl); }
+.tick.start { transform:none; } .tick.start::before { left:0; }
+.tick.end { transform:translateX(-100%); } .tick.end::before { left:auto; right:0; }
 .steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
 .steppers.single { grid-template-columns:1fr 1fr; }
 .steppers.single > .stepper { grid-column: 1; }
