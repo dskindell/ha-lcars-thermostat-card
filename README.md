@@ -14,6 +14,28 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 - **Follows your theme.** Colours come from the [HA-LCARS](https://github.com/th3jesta/ha-lcars) variables (`--lcars-*`) and work without it too. Every colour can be overridden.
 - **Visual editor**, a compact layout, and a frameless mode for placing it inside your own LCARS frame (for example an LCARdS layout).
 
+## Screenshots
+
+**Auto mode**, with the **TEMP / HUMIDITY** switch above the bar:
+
+![Auto mode with the TEMP / HUMIDITY switch](docs/auto-humidity-switch.png)
+
+**Humidity view**, as shown in dry mode: target humidity on the bar and a NOW marker at the room humidity.
+
+![Humidity view](docs/humidity.png)
+
+**Single setpoint** (a furnace in heat mode). A long list of presets becomes a dropdown.
+
+![Single setpoint](docs/single-setpoint.png)
+
+**Compact layout** (`layout: compact`): setpoints and mode buttons only.
+
+![Compact layout](docs/compact.png)
+
+**Frameless** (`frame: false`), for placing inside your own LCARS frame:
+
+![Frameless](docs/frameless.png)
+
 <!-- ha-marketplace:exclude-start -->
 ## Install
 
