@@ -69,6 +69,7 @@ toggle:
 | `name` | entity name | Title in the header |
 | `layout` | `full` | `full` or `compact` (compact hides the readings, the bar and the sensors) |
 | `frame` | `true` | Draw the LCARS frame (side bar, elbow and title). `false` for a bare card inside your own frame |
+| `background` | transparent | Card background, any CSS colour |
 | `step` | entity's `target_temp_step`, else 0.5 °C / 1 °F | How far one ▼/▲ tap moves a setpoint |
 | `min`, `max` | entity's `min_temp`, `max_temp` | Range of the bar and the steppers |
 | `gap` | `0` | Smallest allowed distance between heat and cool. Moving one past it pushes the other |

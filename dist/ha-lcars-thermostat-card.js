@@ -498,7 +498,7 @@ export class LcarsThermostatCard extends Base {
       return;
     }
     if (!stateObj) {
-      this.shadowRoot.innerHTML = `${STYLE}<ha-card><div class="warn">ENTITY NOT FOUND: ${esc(this._config.entity)}</div></ha-card>`;
+      this.shadowRoot.innerHTML = `${STYLE}<div class="card"><div class="body"><div class="warn">ENTITY NOT FOUND: ${esc(this._config.entity)}</div></div></div>`;
       return;
     }
     const c = this._config;
@@ -510,7 +510,6 @@ export class LcarsThermostatCard extends Base {
     const active = ['heating', 'cooling', 'preheating', 'drying', 'defrosting'].includes(action);
 
     const parts = [];
-    if (c.frame !== false && this._show('name')) parts.push(this._renderHeader(name, actionColor, active));
     if (unavailable) {
       parts.push(`<div class="warn">${esc(this._label('unavailable'))}</div>`);
     } else {
@@ -524,21 +523,28 @@ export class LcarsThermostatCard extends Base {
       }
       if (this._show('sensors')) parts.push(this._renderSensors());
     }
-    if (c.frame !== false) parts.push(`<div class="foot" style="--frame:${colorFor('frame', c)}"></div>`);
-
-    this.shadowRoot.innerHTML = `${STYLE}<ha-card class="${c.frame === false ? 'frameless' : ''} ${c.layout === 'compact' ? 'compact' : ''}"
-      style="--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)}">
-      <div class="body">${parts.join('')}</div></ha-card>`;
+    const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${c.background};` : ''}`;
+    const cls = `card ${c.layout === 'compact' ? 'compact' : ''}`;
+    const body = `<div class="body">${parts.join('')}</div>`;
+    const inner =
+      c.frame === false
+        ? body
+        : `${this._renderHeader(this._show('name') ? name : '', actionColor, active)}
+           <div class="mid"><div class="side"></div>${body}</div>
+           <div class="foot"><div class="elbow bottom"></div><div class="fbar"></div></div>`;
+    this.shadowRoot.innerHTML = `${STYLE}<div class="${cls} ${c.frame === false ? '' : 'framed'}" style="${vars}">${inner}</div>`;
     this._bind();
   }
 
   _renderHeader(name, actionColor, active) {
     const toggle = this._config.toggle?.entity ? this._renderToggle() : '';
     return `<div class="head" data-act="title">
-      <div class="elbow"></div>
-      <div class="lamp ${active ? 'pulse' : ''}" style="background:${actionColor}"></div>
-      ${toggle}
-      <div class="title">${esc(String(name).toUpperCase())}</div>
+      <div class="elbow top"></div><div class="hbar"></div>
+      <div class="hrow">
+        <div class="lamp ${active ? 'pulse' : ''}" style="background:${actionColor}" title="${esc(prettyName(this._stateObj?.attributes?.hvac_action ?? ''))}"></div>
+        ${toggle}
+        <div class="title">${esc(String(name).toUpperCase())}</div>
+      </div>
     </div>`;
   }
 
@@ -640,8 +646,8 @@ export class LcarsThermostatCard extends Base {
       fill = `<div class="band" style="left:${l}%;width:${h - l}%;background:linear-gradient(90deg, ${colorFor('heat', c)}, ${colorFor('cool', c)})"></div>
         <div class="edge" style="left:${l}%;background:${colorFor('heat', c)}"></div>
         <div class="edge" style="left:${h}%;background:${colorFor('cool', c)}"></div>`;
-      caps = `<div class="cap" style="left:${l}%;color:${colorFor('heat', c)}">${esc(this._label('heat'))}</div>
-        <div class="cap" style="left:${h}%;color:${colorFor('cool', c)}">${esc(this._label('cool'))}</div>`;
+      caps = `<div class="cap lo" style="left:${l}%;color:${colorFor('heat', c)}">${esc(this._label('heat'))}</div>
+        <div class="cap hi" style="left:${h}%;color:${colorFor('cool', c)}">${esc(this._label('cool'))}</div>`;
     } else if (sp.mode === 'single') {
       const p = percent(sp.temp, min, max);
       const col = colorFor(this._stateObj.state, c);
@@ -785,30 +791,39 @@ export class LcarsThermostatCard extends Base {
 
 const STYLE = `<style>
 :host { display:block; }
-ha-card {
-  background: var(--lcars-card-background, var(--ha-card-background, var(--card-background-color, #000)));
+.card {
+  background: var(--bg, transparent);
   color: var(--lcars-text-light, var(--primary-text-color, #fff));
   font-family: var(--lcars-font, 'Antonio'), var(--lcars-fallback-font, 'Antonio'), var(--ha-font-family-body, sans-serif);
   text-transform: uppercase;
   letter-spacing: .02em;
-  border: none; border-radius: 0; box-shadow: none; overflow: hidden;
+  overflow: hidden;
 }
-ha-card.frameless { background: none; }
-.body { padding: 0 12px 0 0; display:flex; flex-direction:column; gap:12px; }
-ha-card:not(.frameless) .body { padding: 0 0 0 0; }
-ha-card:not(.frameless) .body > :not(.head):not(.foot) { margin-left: 10px; margin-right: 8px; }
-ha-card.frameless .body { padding: 0; }
-.head { display:flex; align-items:flex-end; gap:8px; height:44px; position:relative; }
-.elbow { width:150px; height:44px; background:var(--frame); border-top-left-radius:32px; flex:0 0 auto; position:relative; }
-.elbow::after { content:''; position:absolute; left:24px; bottom:0; width:126px; height:30px; background:var(--lcars-card-background, var(--ha-card-background, var(--card-background-color, #000))); border-top-left-radius:18px; }
-.head .title { flex:1; text-align:right; font-size:24px; line-height:1; color:var(--frame); cursor:pointer; padding:0 8px 2px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.body { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.framed .body { flex:1; padding:6px 8px 6px 0; }
+.head { position:relative; display:flex; gap:6px; height:44px; }
+.elbow { flex:0 0 150px; background:var(--frame); }
+.elbow.top {
+  border-top-left-radius:32px;
+  -webkit-mask: linear-gradient(#000 0 0) left top / 100% 12px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 100%, transparent 17px, #000 18px) left 24px top 12px / 18px 18px no-repeat;
+          mask: linear-gradient(#000 0 0) left top / 100% 12px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 100%, transparent 17px, #000 18px) left 24px top 12px / 18px 18px no-repeat;
+}
+.elbow.bottom {
+  border-bottom-left-radius:24px;
+  -webkit-mask: linear-gradient(#000 0 0) left bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 0%, transparent 13px, #000 14px) left 24px bottom 10px / 14px 14px no-repeat;
+          mask: linear-gradient(#000 0 0) left bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 0%, transparent 13px, #000 14px) left 24px bottom 10px / 14px 14px no-repeat;
+}
+.hbar { flex:1; height:12px; background:var(--frame); }
+.hrow { position:absolute; left:160px; right:8px; bottom:0; display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
+.hrow .title { font-size:24px; line-height:1; color:var(--frame); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lamp { width:28px; height:14px; border-radius:7px; margin-bottom:4px; flex:0 0 auto; }
 .lamp.pulse { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
 @media (prefers-reduced-motion: reduce) { .lamp.pulse { animation:none; } }
-.foot { height:14px; background:var(--frame); border-bottom-left-radius:14px; width:150px; position:relative; }
-ha-card:not(.frameless) { border-left: 24px solid var(--frame); border-radius: 0; }
-ha-card:not(.frameless) .head .elbow, ha-card:not(.frameless) .foot { margin-left:-24px; }
+.mid { display:flex; gap:10px; }
+.side { flex:0 0 24px; background:var(--frame); }
+.foot { display:flex; gap:6px; height:28px; }
+.fbar { flex:1; height:10px; align-self:flex-end; background:var(--frame); }
 .warn { color:${COLORS.fault}; font-size:20px; padding:12px 0; }
 .readout { display:grid; grid-template-columns: max-content minmax(0,1fr) max-content minmax(0,1fr); gap:2px 14px; font-size:18px; align-items:baseline; }
 .readout .rk { color:var(--lbl); }
@@ -817,6 +832,8 @@ ha-card:not(.frameless) .head .elbow, ha-card:not(.frameless) .foot { margin-lef
 .barwrap { position:relative; padding-top:4px; }
 .caps { position:relative; height:18px; font-size:13px; }
 .cap { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.cap.lo { transform:translateX(-100%); padding-right:4px; }
+.cap.hi { transform:none; padding-left:4px; }
 .bar { position:relative; height:26px; cursor:pointer; }
 .trackbg { position:absolute; inset:0; background:var(--track); border-radius:13px; opacity:.55; }
 .band { position:absolute; top:0; bottom:0; }
@@ -828,7 +845,7 @@ ha-card:not(.frameless) .head .elbow, ha-card:not(.frameless) .foot { margin-lef
 .tick { position:absolute; transform:translateX(-50%); }
 .tick::before { content:''; position:absolute; left:50%; top:-6px; width:1px; height:5px; background:var(--lbl); }
 .steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-.steppers.single { grid-template-columns:1fr; }
+.steppers.single { grid-template-columns:1fr 1fr; }
 .stepper { display:grid; grid-template-columns: auto 52px minmax(0,1fr) 52px; align-items:center; gap:6px; }
 .slabel { color:var(--c); font-size:18px; min-width:56px; }
 .arrow { height:44px; border:none; background:var(--c); color:var(--lcars-text-dark, #000); font:inherit; font-size:20px; cursor:pointer; padding:0; }
@@ -851,8 +868,8 @@ select { height:40px; border:none; border-radius:20px; background:var(--inactive
 .faults { display:flex; flex-wrap:wrap; gap:6px; }
 .fault { background:var(--inactive); color:var(--lcars-text-light,#fff); border-radius:12px; padding:2px 12px; font-size:14px; cursor:pointer; }
 .fault.on { background:${COLORS.fault}; animation: pulse 1.2s ease-in-out infinite; }
-ha-card.compact .sval { font-size:28px; }
-ha-card.compact .arrow { height:38px; }
+.compact .sval { font-size:28px; }
+.compact .arrow { height:38px; }
 </style>`;
 
 /* ------------------------------------------------------------------------ */
