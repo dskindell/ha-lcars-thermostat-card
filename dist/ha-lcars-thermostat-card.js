@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -39,6 +39,8 @@ const DEFAULT_LABELS = {
   swing_modes: 'SWING',
   swing_horizontal_modes: 'H-SWING',
   unavailable: 'UNAVAILABLE',
+  temperature_view: 'TEMP',
+  humidity_view: 'HUMIDITY',
 };
 
 const MODE_NAMES = {
@@ -141,6 +143,37 @@ export function percent(value, min, max) {
   return clamp(((value - min) / (max - min)) * 100, 0, 100);
 }
 
+/**
+ * Which scale the bar shows: 'temperature' or 'humidity'.
+ * Humidity needs a target humidity on the entity. In a humidity mode (dry by
+ * default) the bar always shows humidity; in a toggle mode (auto by default)
+ * it shows whichever view the user picked, temperature first.
+ */
+export function barView(hvacMode, attrs, config = {}, chosen = null) {
+  if (!isNum(attrs?.humidity)) return 'temperature';
+  const forced = config.humidity_modes ?? ['dry'];
+  const toggled = config.humidity_toggle_modes ?? ['auto'];
+  if (forced.includes(hvacMode)) return 'humidity';
+  if (toggled.includes(hvacMode)) return chosen === 'humidity' ? 'humidity' : 'temperature';
+  return 'temperature';
+}
+
+/** True when the bar offers a TEMP / HUMIDITY switch in this mode. */
+export function hasViewToggle(hvacMode, attrs, config = {}) {
+  if (!isNum(attrs?.humidity)) return false;
+  const forced = config.humidity_modes ?? ['dry'];
+  const toggled = config.humidity_toggle_modes ?? ['auto'];
+  return toggled.includes(hvacMode) && !forced.includes(hvacMode);
+}
+
+export function humidityLimits(attrs, config = {}) {
+  return {
+    step: Number(config.humidity_step ?? attrs?.target_humidity_step ?? 1),
+    min: Number(attrs?.min_humidity ?? 30),
+    max: Number(attrs?.max_humidity ?? 99),
+  };
+}
+
 /** Options to show for a mode group: entity list, filtered and ordered by config. */
 export function filterOptions(available, configured) {
   const list = Array.isArray(available) ? available : [];
@@ -182,6 +215,7 @@ const COLORS = {
   auto: 'var(--lcars-green, #33cc99)',
   dry: 'var(--lcars-gold, #ffaa00)',
   fan_only: 'var(--lcars-ice, #99ccff)',
+  humidity: 'var(--lcars-ice, #99ccff)',
   off: 'var(--lcars-gray, #666688)',
   heating: 'var(--lcars-orange, #ff7700)',
   cooling: 'var(--lcars-blue, #5599ff)',
@@ -387,19 +421,19 @@ export class LcarsThermostatCard extends Base {
     }, 8000);
   }
 
+  _view() {
+    const s = this._stateObj;
+    return barView(s?.state, s?.attributes, this._config, this._chosenView);
+  }
+
   _nudge(which, direction) {
     const lim = { ...this._limits(), gap: Number(this._config.gap) || 0 };
     const sp = this._setpoints();
     if (which === 'humidity') {
       const a = this._stateObj.attributes;
-      const hstep = Number(this._config.humidity_step ?? a.target_humidity_step ?? 1);
+      const hl = humidityLimits(a, this._config);
       const cur = Number(this._pending?.humidity ?? a.humidity);
-      const v = adjustSingle(cur + direction * hstep, {
-        step: hstep,
-        min: Number(a.min_humidity ?? 30),
-        max: Number(a.max_humidity ?? 99),
-      });
-      this._queue({ humidity: v });
+      this._queue({ humidity: adjustSingle(cur + direction * hl.step, hl) });
       return;
     }
     if (sp.mode === 'dual') {
@@ -416,6 +450,12 @@ export class LcarsThermostatCard extends Base {
     if (this._config.bar_tap === false) return;
     const bar = ev.currentTarget;
     const rect = bar.getBoundingClientRect();
+    const frac = (ev.clientX - rect.left) / rect.width;
+    if (this._view() === 'humidity') {
+      const hl = humidityLimits(this._stateObj.attributes, this._config);
+      this._queue({ humidity: adjustSingle(hl.min + frac * (hl.max - hl.min), hl) });
+      return;
+    }
     const lim = { ...this._limits(), gap: Number(this._config.gap) || 0 };
     const value = lim.min + ((ev.clientX - rect.left) / rect.width) * (lim.max - lim.min);
     const sp = this._setpoints();
@@ -515,9 +555,10 @@ export class LcarsThermostatCard extends Base {
     } else {
       if (this._show('faults')) parts.push(this._renderFaults());
       if (this._show('readout')) parts.push(this._renderReadout(a, stateObj, actionColor));
-      if (this._show('bar')) parts.push(this._renderBar(a));
-      if (this._show('setpoints')) parts.push(this._renderSteppers());
-      if (this._show('humidity') && isNum(a.humidity)) parts.push(this._renderHumidity(a));
+      const humidityView = this._view() === 'humidity' && this._show('humidity');
+      if (this._show('bar')) parts.push(humidityView ? this._renderHumidityBar(a) : this._renderBar(a));
+      if (humidityView) parts.push(this._renderHumidity(a));
+      else if (this._show('setpoints')) parts.push(this._renderSteppers());
       for (const g of ['hvac_modes', 'preset_modes', 'fan_modes', 'swing_modes', 'swing_horizontal_modes']) {
         if (this._show(g)) parts.push(this._renderGroup(g, a, stateObj));
       }
@@ -659,13 +700,45 @@ export class LcarsThermostatCard extends Base {
       const n = percent(Number(a.current_temperature), min, max);
       now = `<div class="now" style="left:${n}%"><i></i><span>${esc(this._label('now'))}</span></div>`;
     }
-    return `<div class="barwrap">
+    return this._barShell(caps, fill, now, tickHtml, min, max);
+  }
+
+  _barShell(caps, fill, now, tickHtml, min, max) {
+    return `${this._renderViewToggle()}<div class="barwrap">
       <div class="caps">${caps}</div>
       <div class="bar" data-act="bar" role="slider" aria-valuemin="${min}" aria-valuemax="${max}">
         <div class="trackbg"></div>${fill}${now}
       </div>
       <div class="ticks">${tickHtml}</div>
     </div>`;
+  }
+
+  _renderViewToggle() {
+    const s = this._stateObj;
+    if (!hasViewToggle(s.state, s.attributes, this._config) || !this._show('humidity')) return '';
+    const view = this._view();
+    const c = this._config;
+    const btn = (v, label, col) =>
+      `<button class="pill sm ${view === v ? 'on' : ''}" style="--c:${col}" data-act="view" data-view="${v}" aria-pressed="${view === v}">${esc(label)}</button>`;
+    return `<div class="viewtoggle">${btn('temperature', this._label('temperature_view'), colorFor(s.state, c))}${btn('humidity', this._label('humidity_view'), colorFor('humidity', c))}</div>`;
+  }
+
+  _renderHumidityBar(a) {
+    const c = this._config;
+    const { min, max } = humidityLimits(a, c);
+    const target = Number(this._pending?.humidity ?? a.humidity);
+    const col = colorFor('humidity', c);
+    const tickHtml = ticks(min, max, c.layout === 'compact' ? 6 : 12)
+      .map((t) => `<div class="tick" style="left:${percent(t, min, max)}%"><span>${esc(formatNumber(t, 0))}%</span></div>`)
+      .join('');
+    const p = percent(target, min, max);
+    const fill = `<div class="band" style="left:0;width:${p}%;background:${col};opacity:.55"></div><div class="edge" style="left:${p}%;background:${col}"></div>`;
+    const caps = `<div class="cap" style="left:${p}%;color:${col}">${esc(this._label('target'))}</div>`;
+    let now = '';
+    if (isNum(a.current_humidity)) {
+      now = `<div class="now" style="left:${percent(Number(a.current_humidity), min, max)}%"><i></i><span>${esc(this._label('now'))}</span></div>`;
+    }
+    return this._barShell(caps, fill, now, tickHtml, min, max);
   }
 
   _stepper(which, label, value, color, pending) {
@@ -697,7 +770,7 @@ export class LcarsThermostatCard extends Base {
   _renderHumidity(a) {
     const v = this._pending?.humidity ?? a.humidity;
     return `<div class="steppers single">
-      <div class="stepper" style="--c:${colorFor('fan_only', this._config)}">
+      <div class="stepper" style="--c:${colorFor('humidity', this._config)}">
         <div class="slabel">${esc(this._label('target_humidity'))}</div>
         <button class="arrow down" data-act="nudge" data-which="humidity" data-dir="-1" aria-label="humidity down">▼</button>
         <div class="sval ${this._pending?.humidity != null ? 'pending' : ''}">${esc(formatNumber(v, 0))}<small>%</small></div>
@@ -773,6 +846,13 @@ export class LcarsThermostatCard extends Base {
       }),
     );
     root.querySelector('[data-act="bar"]')?.addEventListener('click', (e) => this._barTap(e));
+    root.querySelectorAll('[data-act="view"]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._chosenView = b.dataset.view;
+        this._render();
+      }),
+    );
     root.querySelector('[data-act="title"] .title')?.addEventListener('click', () =>
       this._action(this._config.tap_action, this._config.entity),
     );
@@ -865,6 +945,8 @@ const STYLE = `<style>
 .pill { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; text-align:right; padding:0 14px 4px; display:flex; align-items:flex-end; justify-content:flex-end; cursor:pointer; white-space:nowrap; overflow:hidden; }
 .pill.on { background:var(--c); color:var(--lcars-text-dark, #000); }
 .pill:active { filter:brightness(1.3); }
+.viewtoggle { display:flex; justify-content:flex-end; gap:6px; margin-bottom:-8px; }
+.pill.sm { height:26px; font-size:14px; padding:0 12px 2px; border-radius:13px; min-width:90px; }
 .toggle { height:22px; font-size:13px; padding:0 10px 2px; margin-bottom:4px; flex:0 0 auto; }
 select { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; padding:0 14px; text-transform:uppercase; }
 .faults { display:flex; flex-wrap:wrap; gap:6px; }

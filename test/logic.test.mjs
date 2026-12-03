@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  barView,
+  hasViewToggle,
+  humidityLimits,
   adjustRange,
   adjustSingle,
   decimalsForStep,
@@ -92,4 +95,34 @@ test('prettyName uses overrides, built-ins, then upper case', () => {
   assert.equal(prettyName('heat_cool'), 'HEAT·COOL');
   assert.equal(prettyName('Anti Freeze'), 'ANTI FREEZE');
   assert.equal(prettyName('eco', { eco: 'ECONOMY' }), 'ECONOMY');
+});
+
+test('barView: dry forces humidity, auto toggles, other modes stay on temperature', () => {
+  const a = { humidity: 55, target_temp_low: 65, target_temp_high: 67 };
+  assert.equal(barView('dry', a), 'humidity');
+  assert.equal(barView('auto', a), 'temperature');
+  assert.equal(barView('auto', a, {}, 'humidity'), 'humidity');
+  assert.equal(barView('heat_cool', a, {}, 'humidity'), 'temperature');
+  assert.equal(barView('cool', a), 'temperature');
+});
+
+test('barView: no target humidity means temperature everywhere', () => {
+  assert.equal(barView('dry', { temperature: 21 }), 'temperature');
+  assert.equal(hasViewToggle('auto', { temperature: 21 }), false);
+});
+
+test('barView and hasViewToggle follow configured modes', () => {
+  const a = { humidity: 50 };
+  const cfg = { humidity_modes: ['dry', 'fan_only'], humidity_toggle_modes: ['auto', 'heat_cool'] };
+  assert.equal(barView('fan_only', a, cfg), 'humidity');
+  assert.equal(hasViewToggle('heat_cool', a, cfg), true);
+  assert.equal(hasViewToggle('dry', a, cfg), false);
+  assert.equal(hasViewToggle('auto', a), true);
+  assert.equal(hasViewToggle('heat', a), false);
+});
+
+test('humidityLimits: config step, entity range, defaults', () => {
+  assert.deepEqual(humidityLimits({ min_humidity: 30, max_humidity: 99 }), { step: 1, min: 30, max: 99 });
+  assert.deepEqual(humidityLimits({ target_humidity_step: 5 }, {}), { step: 5, min: 30, max: 99 });
+  assert.deepEqual(humidityLimits({}, { humidity_step: 2 }), { step: 2, min: 30, max: 99 });
 });

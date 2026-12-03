@@ -8,7 +8,7 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 - **▼ ▲ steppers** for each setpoint. Taps are collected and sent as one change after a short delay, and the value blinks until the thermostat confirms it.
 - **Dual setpoints** (`heat_cool`) and **single setpoints** (heat, cool, auto with a target), picked from what the entity reports. Heat can't pass cool; an optional minimum gap keeps them apart.
 - **HVAC modes, presets, fan modes, swing and horizontal swing**, as LCARS pill buttons or a dropdown. Show all, or pick and order the ones you want, and rename any of them.
-- **Target humidity** stepper when the entity supports it.
+- **Humidity mode.** In dry mode the bar switches to humidity: the target and a NOW marker at the room humidity, with a target humidity stepper. In auto mode a **TEMP / HUMIDITY** switch above the bar picks which one you set. Both modes can be changed.
 - **Readings**: room temperature, humidity, what the system is doing (heating, cooling, idle), mode, preset, fan. A status lamp pulses while it heats or cools.
 - **Extra sensor rows**, **fault lamps** (window open, filter, low battery) and a **header toggle** for a related switch.
 - **Follows your theme.** Colours come from the [HA-LCARS](https://github.com/th3jesta/ha-lcars) variables (`--lcars-*`) and work without it too. Every colour can be overridden.
@@ -82,15 +82,17 @@ toggle:
 | `styles` | buttons; preset, fan and swing rows switch to a dropdown over 6 options | Per row: `buttons` or `dropdown`, for example `styles: {fan_modes: dropdown}` |
 | `show_mode_label` | `false` | Show the MODE label above the HVAC mode row |
 | `names` | built-in | Rename any mode, preset, fan or swing value, for example `names: {eco: Economy}` |
-| `labels` | built-in | Rename the card's own words: `heat`, `cool`, `target`, `interior`, `humidity`, `target_humidity`, `status`, `mode`, `preset`, `fan`, `swing`, `now`, `unavailable`, and the row labels `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes` |
+| `labels` | built-in | Rename the card's own words: `heat`, `cool`, `target`, `interior`, `humidity`, `target_humidity`, `status`, `mode`, `preset`, `fan`, `swing`, `now`, `unavailable`, `temperature_view`, `humidity_view`, and the row labels `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes` |
 | `readout` | temperature, humidity, action, mode, preset, fan | Which readings to show, in order: `current_temperature`, `current_humidity`, `hvac_action`, `hvac_mode`, `preset_mode`, `fan_mode`, `swing_mode`, `target_humidity`, or any attribute name |
-| `show` | all on | Hide parts: `name`, `readout`, `bar`, `setpoints`, `humidity`, `hvac_modes`, `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes`, `sensors`, `faults` (for example `show: {bar: false}`) |
+| `show` | all on | Hide parts: `name`, `readout`, `bar`, `setpoints`, `humidity` (the humidity view and its switch), `hvac_modes`, `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes`, `sensors`, `faults` (for example `show: {bar: false}`) |
 | `humidity_step` | entity's `target_humidity_step`, else 1 | Step for the target humidity stepper |
+| `humidity_modes` | `[dry]` | HVAC modes where the bar shows humidity instead of temperature |
+| `humidity_toggle_modes` | `[auto]` | HVAC modes where a TEMP / HUMIDITY switch picks the bar's scale |
 | `sensors` | none | Extra rows: `entity`, `name`, `attribute`, `unit`, `decimals`. Tap a row for its more-info |
 | `faults` | none | Lamps: `entity`, `name`, `state` (default `on`), `hide_inactive` (default `true`). A lamp lights alert red and pulses while active |
 | `toggle` | none | A pill in the header that toggles another entity: `entity`, `name` |
 | `tap_action` | `more-info` | What tapping the title does: `more-info`, `navigate`, `url`, `toggle`, `perform-action`, `none` |
-| `colors` | HA-LCARS | Override any colour by key: `heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`, `heating`, `cooling`, `idle`, `frame`, `label`, `value`, `inactive`, `track`, `fault`, `now`, or a preset name. Values are any CSS colour or `var(--…)` |
+| `colors` | HA-LCARS | Override any colour by key: `heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`, `humidity`, `heating`, `cooling`, `idle`, `frame`, `label`, `value`, `inactive`, `track`, `fault`, `now`, or a preset name. Values are any CSS colour or `var(--…)` |
 
 ## Colours
 
