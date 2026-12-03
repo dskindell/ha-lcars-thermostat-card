@@ -858,14 +858,17 @@ export class LcarsThermostatCard extends Base {
     root.querySelector('[data-act="bar"]')?.addEventListener('click', (e) => this._barTap(e));
     // Size each mode row to its longest name as actually drawn (the font
     // comes from the theme, so the estimate in pillMinWidth can be short).
-    requestAnimationFrame(() =>
+    // Measure again once web fonts have loaded: before that the names are
+    // drawn in a fallback font of a different width.
+    const fit = () =>
       root.querySelectorAll('.pills').forEach((row) => {
         const spans = [...row.querySelectorAll('.pill > span')];
         if (!spans.length) return;
         const widest = Math.max(...spans.map((sp) => sp.scrollWidth));
         if (widest > 0) row.style.setProperty('--min', `${Math.ceil(widest) + 22}px`);
-      }),
-    );
+      });
+    requestAnimationFrame(fit);
+    document.fonts?.ready.then(() => requestAnimationFrame(fit));
     root.querySelectorAll('[data-act="view"]').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
