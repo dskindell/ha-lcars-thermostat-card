@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -718,7 +718,8 @@ export class LcarsThermostatCard extends Base {
       swing_modes: a.swing_mode,
       swing_horizontal_modes: a.swing_horizontal_mode,
     }[group];
-    const style = c.styles?.[group] ?? (options.length > 6 ? 'dropdown' : 'buttons');
+    // HVAC modes stay buttons by default (at most 7 values); other rows switch to a dropdown past 6.
+    const style = c.styles?.[group] ?? (group !== 'hvac_modes' && options.length > 6 ? 'dropdown' : 'buttons');
     const showLabel = group !== 'hvac_modes' || c.show_mode_label === true;
     const label = showLabel ? `<div class="glabel">${esc(this._label(group))}</div>` : '';
     if (style === 'dropdown') {
@@ -844,10 +845,11 @@ const STYLE = `<style>
 .ticks { position:relative; height:16px; margin-top:4px; font-size:11px; color:var(--lbl); }
 .tick { position:absolute; transform:translateX(-50%); }
 .tick::before { content:''; position:absolute; left:50%; top:-6px; width:1px; height:5px; background:var(--lbl); }
-.steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
 .steppers.single { grid-template-columns:1fr 1fr; }
-.stepper { display:grid; grid-template-columns: auto 52px minmax(0,1fr) 52px; align-items:center; gap:6px; }
-.slabel { color:var(--c); font-size:18px; min-width:56px; }
+.steppers.single > .stepper { grid-column: 1; }
+.stepper { display:grid; grid-template-columns: 52px minmax(0,1fr) 52px; grid-template-rows: auto 44px; align-items:center; column-gap:6px; row-gap:2px; }
+.slabel { grid-column: 1 / -1; color:var(--c); font-size:15px; text-align:center; line-height:1.1; }
 .arrow { height:44px; border:none; background:var(--c); color:var(--lcars-text-dark, #000); font:inherit; font-size:20px; cursor:pointer; padding:0; }
 .arrow.down { border-radius:22px 0 0 22px; }
 .arrow.up { border-radius:0 22px 22px 0; }

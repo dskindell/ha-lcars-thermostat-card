@@ -79,7 +79,7 @@ toggle:
 | `bar_tap` | `true` | `false` turns off moving a setpoint by tapping the bar |
 | `fallback` | `N/A` | Text when a value is missing |
 | `hvac_modes`, `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes` | all the entity offers | A list picks and orders the buttons; `false` hides the row |
-| `styles` | buttons, or a dropdown over 6 options | Per row: `buttons` or `dropdown`, for example `styles: {fan_modes: dropdown}` |
+| `styles` | buttons; preset, fan and swing rows switch to a dropdown over 6 options | Per row: `buttons` or `dropdown`, for example `styles: {fan_modes: dropdown}` |
 | `show_mode_label` | `false` | Show the MODE label above the HVAC mode row |
 | `names` | built-in | Rename any mode, preset, fan or swing value, for example `names: {eco: Economy}` |
 | `labels` | built-in | Rename the card's own words: `heat`, `cool`, `target`, `interior`, `humidity`, `target_humidity`, `status`, `mode`, `preset`, `fan`, `swing`, `now`, `unavailable`, and the row labels `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes` |
