@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  adjustRange,
+  adjustSingle,
+  decimalsForStep,
+  filterOptions,
+  percent,
+  prettyName,
+  setpointMode,
+  snap,
+  sortHvacModes,
+  temperatureLimits,
+  ticks,
+} from '../dist/ha-lcars-thermostat-card.js';
+
+const LIM = { step: 0.5, min: 64, max: 75 };
+
+test('setpointMode detects dual, single and none', () => {
+  assert.equal(setpointMode({ target_temp_low: 65, target_temp_high: 67 }), 'dual');
+  assert.equal(setpointMode({ temperature: 21, target_temp_low: null, target_temp_high: null }), 'single');
+  assert.equal(setpointMode({ temperature: null }), 'none');
+  assert.equal(setpointMode(undefined), 'none');
+});
+
+test('snap rounds onto the step grid counted from min', () => {
+  assert.equal(snap(65.3, 0.5, 64), 65.5);
+  assert.equal(snap(65.2, 0.5, 64), 65);
+  assert.equal(snap(21.06, 0.1, 7), 21.1);
+  assert.equal(snap(70.4, 1, 45), 70);
+});
+
+test('decimalsForStep', () => {
+  assert.equal(decimalsForStep(0.5), 1);
+  assert.equal(decimalsForStep(1), 0);
+  assert.equal(decimalsForStep(0.25), 2);
+});
+
+test('adjustRange raises heat and pushes cool when they would cross', () => {
+  assert.deepEqual(adjustRange(65, 67, 'low', 65.5, LIM), { low: 65.5, high: 67 });
+  assert.deepEqual(adjustRange(66.5, 67, 'low', 67.5, LIM), { low: 67.5, high: 67.5 });
+  assert.deepEqual(adjustRange(65, 67, 'high', 64.5, LIM), { low: 64.5, high: 64.5 });
+});
+
+test('adjustRange keeps a minimum gap between heat and cool', () => {
+  const lim = { ...LIM, gap: 2 };
+  assert.deepEqual(adjustRange(65, 67, 'low', 66, lim), { low: 66, high: 68 });
+  assert.deepEqual(adjustRange(65, 67, 'high', 66, lim), { low: 64, high: 66 });
+  // At the top of the range, heat stops where cool can still fit above it.
+  assert.deepEqual(adjustRange(72, 74, 'low', 80, lim), { low: 73, high: 75 });
+});
+
+test('adjustRange clamps to the entity limits', () => {
+  assert.deepEqual(adjustRange(64, 67, 'low', 60, LIM), { low: 64, high: 67 });
+  assert.deepEqual(adjustRange(65, 75, 'high', 80, LIM), { low: 65, high: 75 });
+});
+
+test('adjustSingle clamps and snaps', () => {
+  assert.equal(adjustSingle(80, LIM), 75);
+  assert.equal(adjustSingle(63, LIM), 64);
+  assert.equal(adjustSingle(70.26, LIM), 70.5);
+});
+
+test('temperatureLimits: config wins, then attributes, then unit defaults', () => {
+  assert.deepEqual(temperatureLimits({ min_temp: 64, max_temp: 75, target_temp_step: 0.5 }, {}, '°F'), { step: 0.5, min: 64, max: 75 });
+  assert.deepEqual(temperatureLimits({ min_temp: 64, max_temp: 75 }, { step: 1, max: 72 }, '°F'), { step: 1, min: 64, max: 72 });
+  assert.deepEqual(temperatureLimits({}, {}, '°C'), { step: 0.5, min: 7, max: 35 });
+  assert.deepEqual(temperatureLimits({}, {}, '°F'), { step: 1, min: 45, max: 95 });
+});
+
+test('ticks stay at or under the label budget', () => {
+  assert.deepEqual(ticks(64, 75, 12), [64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75]);
+  assert.deepEqual(ticks(7, 35, 12), [10, 15, 20, 25, 30, 35]);
+  assert.ok(ticks(45, 95, 6).length <= 6);
+});
+
+test('percent maps onto 0..100 and clamps', () => {
+  assert.equal(percent(64, 64, 75), 0);
+  assert.equal(percent(75, 64, 75), 100);
+  assert.equal(percent(90, 64, 75), 100);
+});
+
+test('filterOptions: all by default, ordered by config, false hides', () => {
+  const modes = ['fan_only', 'cool', 'heat_cool', 'off', 'heat', 'auto'];
+  assert.deepEqual(filterOptions(modes, undefined), modes);
+  assert.deepEqual(filterOptions(modes, ['off', 'heat_cool', 'auto', 'not_supported']), ['off', 'heat_cool', 'auto']);
+  assert.deepEqual(filterOptions(modes, false), []);
+  assert.deepEqual(sortHvacModes(modes), ['heat_cool', 'auto', 'heat', 'cool', 'fan_only', 'off']);
+});
+
+test('prettyName uses overrides, built-ins, then upper case', () => {
+  assert.equal(prettyName('heat_cool'), 'HEAT·COOL');
+  assert.equal(prettyName('Anti Freeze'), 'ANTI FREEZE');
+  assert.equal(prettyName('eco', { eco: 'ECONOMY' }), 'ECONOMY');
+});

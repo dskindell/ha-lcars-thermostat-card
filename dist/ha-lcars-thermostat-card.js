@@ -1,0 +1,972 @@
+/*
+ * LCARS Thermostat Card for Home Assistant
+ * https://github.com/dskindell/ha-lcars-thermostat-card
+ *
+ * A thermostat card for any climate entity, drawn in the LCARS style. Colours
+ * come from the HA-LCARS theme variables (--lcars-*) with fallbacks, so the
+ * card works with or without HA-LCARS installed.
+ *
+ * No build step and no dependencies: this file is what the Marketplace serves.
+ */
+
+export const VERSION = '0.1.0';
+const CARD_TAG = 'ha-lcars-thermostat-card';
+const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
+
+/* ------------------------------------------------------------------------ */
+/* Pure logic (exported for tests)                                          */
+/* ------------------------------------------------------------------------ */
+
+export const HVAC_MODE_ORDER = ['heat_cool', 'auto', 'heat', 'cool', 'dry', 'fan_only', 'off'];
+
+const DEFAULT_LABELS = {
+  heat: 'HEAT',
+  cool: 'COOL',
+  target: 'TARGET',
+  humidity: 'HUMIDITY',
+  target_humidity: 'TARGET HUM',
+  interior: 'INTERIOR',
+  status: 'STATUS',
+  mode: 'MODE',
+  preset: 'PRESET',
+  fan: 'FAN',
+  swing: 'SWING',
+  swing_horizontal: 'H-SWING',
+  now: 'NOW',
+  hvac_modes: 'MODE',
+  preset_modes: 'PRESET',
+  fan_modes: 'FAN',
+  swing_modes: 'SWING',
+  swing_horizontal_modes: 'H-SWING',
+  unavailable: 'UNAVAILABLE',
+};
+
+const MODE_NAMES = {
+  heat_cool: 'HEAT·COOL',
+  fan_only: 'FAN',
+  off: 'OFF',
+  auto: 'AUTO',
+  heat: 'HEAT',
+  cool: 'COOL',
+  dry: 'DRY',
+};
+
+/** Decimal places implied by a step (0.5 -> 1, 1 -> 0, 0.25 -> 2). */
+export function decimalsForStep(step) {
+  const s = String(step);
+  const i = s.indexOf('.');
+  return i < 0 ? 0 : s.length - i - 1;
+}
+
+/** Round a value to the nearest multiple of step, counted from min. */
+export function snap(value, step, min = 0) {
+  const n = Math.round((value - min) / step);
+  const d = decimalsForStep(step) + decimalsForStep(min);
+  return Number((min + n * step).toFixed(Math.min(d, 6)));
+}
+
+export function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * The setpoint layout an entity is in right now:
+ * 'dual' (target_temp_low/high), 'single' (temperature) or 'none'.
+ */
+export function setpointMode(attrs) {
+  if (attrs == null) return 'none';
+  if (isNum(attrs.target_temp_low) && isNum(attrs.target_temp_high)) return 'dual';
+  if (isNum(attrs.temperature)) return 'single';
+  return 'none';
+}
+
+function isNum(v) {
+  return v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
+}
+
+/**
+ * Temperature limits for an entity: card config wins over entity attributes.
+ * Without a target_temp_step the card uses 0.5 for Celsius and 1 otherwise.
+ */
+export function temperatureLimits(attrs, config = {}, unit = '°C') {
+  const step = Number(config.step ?? attrs?.target_temp_step ?? (unit === '°C' ? 0.5 : 1));
+  const min = Number(config.min ?? attrs?.min_temp ?? (unit === '°C' ? 7 : 45));
+  const max = Number(config.max ?? attrs?.max_temp ?? (unit === '°C' ? 35 : 95));
+  return { step, min, max };
+}
+
+/**
+ * Apply a change to a pair of setpoints and keep them valid:
+ * inside [min, max], on the step grid, and low <= high - gap.
+ * `which` is 'low' or 'high'; the other setpoint is pushed when needed.
+ */
+export function adjustRange(low, high, which, value, { step, min, max, gap = 0 }) {
+  let lo = Number(low);
+  let hi = Number(high);
+  if (which === 'low') {
+    lo = clamp(snap(value, step, min), min, max - gap);
+    if (hi < lo + gap) hi = clamp(snap(lo + gap, step, min), min, max);
+  } else {
+    hi = clamp(snap(value, step, min), min + gap, max);
+    if (lo > hi - gap) lo = clamp(snap(hi - gap, step, min), min, max);
+  }
+  return { low: lo, high: hi };
+}
+
+export function adjustSingle(value, { step, min, max }) {
+  return clamp(snap(value, step, min), min, max);
+}
+
+/** Nice tick spacing for a scale so there are at most `maxTicks` labels. */
+export function tickInterval(min, max, maxTicks = 12) {
+  const span = Math.abs(max - min);
+  if (!span) return 1;
+  for (const t of [0.5, 1, 2, 5, 10, 20, 25, 50, 100]) {
+    if (span / t <= maxTicks) return t;
+  }
+  return Math.ceil(span / maxTicks);
+}
+
+export function ticks(min, max, maxTicks = 12) {
+  const t = tickInterval(min, max, maxTicks);
+  const first = Math.ceil(min / t) * t;
+  const out = [];
+  for (let v = first; v <= max + 1e-9; v += t) out.push(Number(v.toFixed(6)));
+  return out;
+}
+
+/** Position of a value on a scale, 0..100 (%). */
+export function percent(value, min, max) {
+  if (max === min) return 0;
+  return clamp(((value - min) / (max - min)) * 100, 0, 100);
+}
+
+/** Options to show for a mode group: entity list, filtered and ordered by config. */
+export function filterOptions(available, configured) {
+  const list = Array.isArray(available) ? available : [];
+  if (configured === false) return [];
+  if (!Array.isArray(configured) || configured.length === 0) {
+    return list;
+  }
+  return configured.filter((m) => list.includes(m));
+}
+
+export function sortHvacModes(modes) {
+  return [...modes].sort((a, b) => {
+    const ia = HVAC_MODE_ORDER.indexOf(a);
+    const ib = HVAC_MODE_ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+}
+
+export function prettyName(value, names = {}) {
+  if (value == null) return '';
+  if (names && Object.prototype.hasOwnProperty.call(names, value)) return String(names[value]);
+  if (MODE_NAMES[value]) return MODE_NAMES[value];
+  return String(value).replace(/_/g, ' ').toUpperCase();
+}
+
+export function formatNumber(value, decimals) {
+  if (!isNum(value)) return null;
+  return Number(value).toFixed(decimals);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Colours                                                                  */
+/* ------------------------------------------------------------------------ */
+
+const COLORS = {
+  heat: 'var(--lcars-orange, #ff7700)',
+  cool: 'var(--lcars-blue, #5599ff)',
+  heat_cool: 'var(--lcars-ui-secondary, var(--lcars-african-violet, #cc88ff))',
+  auto: 'var(--lcars-green, #33cc99)',
+  dry: 'var(--lcars-gold, #ffaa00)',
+  fan_only: 'var(--lcars-ice, #99ccff)',
+  off: 'var(--lcars-gray, #666688)',
+  heating: 'var(--lcars-orange, #ff7700)',
+  cooling: 'var(--lcars-blue, #5599ff)',
+  preheating: 'var(--lcars-orange, #ff7700)',
+  drying: 'var(--lcars-gold, #ffaa00)',
+  fan: 'var(--lcars-ice, #99ccff)',
+  defrosting: 'var(--lcars-ice, #99ccff)',
+  idle: 'var(--lcars-ui-primary, #ffbbaa)',
+  frame: 'var(--lcars-ui-primary, var(--lcars-orange, #ff9966))',
+  label: 'var(--lcars-ui-secondary, #cc88ff)',
+  value: 'var(--lcars-ui-primary, #ffbbaa)',
+  inactive: 'var(--lcars-gray, #666688)',
+  track: 'var(--lcars-ui-quaternary, var(--lcars-gray, #666688))',
+  fault: 'var(--lcars-alert-red, var(--lcars-red, #cc0000))',
+  now: 'var(--lcars-text-light, #ffffff)',
+};
+
+function colorFor(key, config) {
+  return (config.colors && config.colors[key]) || COLORS[key] || COLORS.heat_cool;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Helpers                                                                  */
+/* ------------------------------------------------------------------------ */
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function fire(node, type, detail) {
+  node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+}
+
+const Base = globalThis.HTMLElement ?? class {};
+
+/* ------------------------------------------------------------------------ */
+/* Card                                                                     */
+/* ------------------------------------------------------------------------ */
+
+export class LcarsThermostatCard extends Base {
+  constructor() {
+    super();
+    this._pending = null; // { low, high } | { temp } | { humidity }
+    this._timer = null;
+    this._pendingTimeout = null;
+    this._lastKey = '';
+  }
+
+  static getConfigElement() {
+    return document.createElement(EDITOR_TAG);
+  }
+
+  static getStubConfig(hass) {
+    const entity = Object.keys(hass?.states ?? {}).find((e) => e.startsWith('climate.'));
+    return { entity: entity ?? 'climate.example' };
+  }
+
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error('entity is required');
+    if (!String(config.entity).startsWith('climate.')) throw new Error('entity must be a climate entity');
+    this._config = {
+      layout: 'full',
+      frame: true,
+      debounce: 1000,
+      gap: 0,
+      fallback: 'N/A',
+      ...config,
+    };
+    this._lastKey = '';
+    if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    const key = this._stateKey();
+    if (key !== this._lastKey) {
+      this._lastKey = key;
+      this._reconcilePending();
+      this._render();
+    }
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  getCardSize() {
+    return this._config?.layout === 'compact' ? 3 : 7;
+  }
+
+  getGridOptions() {
+    const compact = this._config?.layout === 'compact';
+    return { columns: 12, rows: compact ? 3 : 7, min_columns: 6, min_rows: compact ? 2 : 4 };
+  }
+
+  connectedCallback() {
+    this._render();
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._timer);
+    clearTimeout(this._pendingTimeout);
+  }
+
+  /* --- state ------------------------------------------------------------ */
+
+  _entities() {
+    const c = this._config ?? {};
+    const list = [c.entity];
+    for (const s of c.sensors ?? []) if (s?.entity) list.push(s.entity);
+    for (const f of c.faults ?? []) if (f?.entity) list.push(f.entity);
+    if (c.toggle?.entity) list.push(c.toggle.entity);
+    return list;
+  }
+
+  _stateKey() {
+    if (!this._hass) return '';
+    return this._entities()
+      .map((e) => {
+        const s = this._hass.states[e];
+        return s ? `${e}:${s.last_updated}:${s.state}` : `${e}:missing`;
+      })
+      .join('|');
+  }
+
+  get _stateObj() {
+    return this._hass?.states?.[this._config?.entity];
+  }
+
+  get _unit() {
+    return this._config?.unit ?? this._hass?.config?.unit_system?.temperature ?? '°C';
+  }
+
+  _limits() {
+    return temperatureLimits(this._stateObj?.attributes, this._config, this._unit);
+  }
+
+  _decimals() {
+    if (isNum(this._config.decimals)) return Number(this._config.decimals);
+    return decimalsForStep(this._limits().step);
+  }
+
+  /** Setpoint values shown: pending local edits win over entity state. */
+  _setpoints() {
+    const a = this._stateObj?.attributes ?? {};
+    const mode = setpointMode(a);
+    const p = this._pending ?? {};
+    if (mode === 'dual') {
+      return { mode, low: Number(p.low ?? a.target_temp_low), high: Number(p.high ?? a.target_temp_high) };
+    }
+    if (mode === 'single') return { mode, temp: Number(p.temp ?? a.temperature) };
+    return { mode };
+  }
+
+  _reconcilePending() {
+    if (!this._pending) return;
+    const a = this._stateObj?.attributes ?? {};
+    const p = this._pending;
+    const done =
+      (p.low == null || Number(a.target_temp_low) === p.low) &&
+      (p.high == null || Number(a.target_temp_high) === p.high) &&
+      (p.temp == null || Number(a.temperature) === p.temp) &&
+      (p.humidity == null || Number(a.humidity) === p.humidity);
+    if (done && !this._timer) this._pending = null;
+  }
+
+  /* --- actions ---------------------------------------------------------- */
+
+  _call(domain, service, data) {
+    return this._hass.callService(domain, service, { entity_id: this._config.entity, ...data });
+  }
+
+  _queue(change) {
+    this._pending = { ...(this._pending ?? {}), ...change };
+    this._render();
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this._flush(), Number(this._config.debounce) || 0);
+  }
+
+  _flush() {
+    this._timer = null;
+    const p = this._pending;
+    if (!p) return;
+    const calls = [];
+    if (p.low != null || p.high != null) {
+      calls.push(this._call('climate', 'set_temperature', { target_temp_low: p.low, target_temp_high: p.high }));
+    } else if (p.temp != null) {
+      calls.push(this._call('climate', 'set_temperature', { temperature: p.temp }));
+    }
+    if (p.humidity != null) calls.push(this._call('climate', 'set_humidity', { humidity: p.humidity }));
+    Promise.all(calls).catch((err) => {
+      this._pending = null;
+      this._render();
+      fire(this, 'hass-notification', { message: `LCARS thermostat: ${err?.message ?? err}` });
+    });
+    // If the entity never reports the new value (rejected, rounded), drop the
+    // local value after a while so the card shows the truth again.
+    clearTimeout(this._pendingTimeout);
+    this._pendingTimeout = setTimeout(() => {
+      this._pending = null;
+      this._render();
+    }, 8000);
+  }
+
+  _nudge(which, direction) {
+    const lim = { ...this._limits(), gap: Number(this._config.gap) || 0 };
+    const sp = this._setpoints();
+    if (which === 'humidity') {
+      const a = this._stateObj.attributes;
+      const hstep = Number(this._config.humidity_step ?? a.target_humidity_step ?? 1);
+      const cur = Number(this._pending?.humidity ?? a.humidity);
+      const v = adjustSingle(cur + direction * hstep, {
+        step: hstep,
+        min: Number(a.min_humidity ?? 30),
+        max: Number(a.max_humidity ?? 99),
+      });
+      this._queue({ humidity: v });
+      return;
+    }
+    if (sp.mode === 'dual') {
+      const cur = which === 'low' ? sp.low : sp.high;
+      const r = adjustRange(sp.low, sp.high, which, cur + direction * lim.step, lim);
+      this._queue({ low: r.low, high: r.high });
+    } else if (sp.mode === 'single') {
+      this._queue({ temp: adjustSingle(sp.temp + direction * lim.step, lim) });
+    }
+  }
+
+  /** Tap on the bar: move the nearest setpoint to that point. */
+  _barTap(ev) {
+    if (this._config.bar_tap === false) return;
+    const bar = ev.currentTarget;
+    const rect = bar.getBoundingClientRect();
+    const lim = { ...this._limits(), gap: Number(this._config.gap) || 0 };
+    const value = lim.min + ((ev.clientX - rect.left) / rect.width) * (lim.max - lim.min);
+    const sp = this._setpoints();
+    if (sp.mode === 'dual') {
+      const which = Math.abs(value - sp.low) <= Math.abs(value - sp.high) ? 'low' : 'high';
+      const r = adjustRange(sp.low, sp.high, which, value, lim);
+      this._queue({ low: r.low, high: r.high });
+    } else if (sp.mode === 'single') {
+      this._queue({ temp: adjustSingle(value, lim) });
+    }
+  }
+
+  _setMode(group, value) {
+    const svc = {
+      hvac_modes: ['set_hvac_mode', 'hvac_mode'],
+      preset_modes: ['set_preset_mode', 'preset_mode'],
+      fan_modes: ['set_fan_mode', 'fan_mode'],
+      swing_modes: ['set_swing_mode', 'swing_mode'],
+      swing_horizontal_modes: ['set_swing_horizontal_mode', 'swing_horizontal_mode'],
+    }[group];
+    if (!svc) return;
+    this._call('climate', svc[0], { [svc[1]]: value }).catch((err) =>
+      fire(this, 'hass-notification', { message: `LCARS thermostat: ${err?.message ?? err}` }),
+    );
+  }
+
+  _action(actionConfig, entityId) {
+    const a = actionConfig ?? { action: 'more-info' };
+    switch (a.action) {
+      case 'none':
+        return;
+      case 'navigate':
+        if (a.navigation_path) {
+          history.pushState(null, '', a.navigation_path);
+          fire(window, 'location-changed', { replace: false });
+        }
+        return;
+      case 'url':
+        if (a.url_path) window.open(a.url_path, '_blank', 'noopener');
+        return;
+      case 'toggle':
+        this._hass.callService('homeassistant', 'toggle', { entity_id: a.entity ?? entityId });
+        return;
+      case 'perform-action':
+      case 'call-service': {
+        const name = a.perform_action ?? a.service;
+        if (!name) return;
+        const [domain, service] = name.split('.');
+        this._hass.callService(domain, service, a.data ?? a.service_data ?? {}, a.target);
+        return;
+      }
+      default:
+        fire(this, 'hass-more-info', { entityId: a.entity ?? entityId });
+    }
+  }
+
+  /* --- render ----------------------------------------------------------- */
+
+  _label(key) {
+    return (this._config.labels && this._config.labels[key]) || DEFAULT_LABELS[key] || key.toUpperCase();
+  }
+
+  _show(part, dflt = true) {
+    const s = this._config.show;
+    if (s && Object.prototype.hasOwnProperty.call(s, part)) return s[part] !== false;
+    if (this._config.layout === 'compact' && ['readout', 'bar', 'sensors'].includes(part)) return false;
+    return dflt;
+  }
+
+  _fmtTemp(v) {
+    const n = formatNumber(v, this._decimals());
+    return n == null ? this._config.fallback : n;
+  }
+
+  _render() {
+    if (!this.shadowRoot || !this._config) return;
+    const stateObj = this._stateObj;
+    if (!this._hass) {
+      this.shadowRoot.innerHTML = '';
+      return;
+    }
+    if (!stateObj) {
+      this.shadowRoot.innerHTML = `${STYLE}<ha-card><div class="warn">ENTITY NOT FOUND: ${esc(this._config.entity)}</div></ha-card>`;
+      return;
+    }
+    const c = this._config;
+    const a = stateObj.attributes;
+    const unavailable = stateObj.state === 'unavailable' || stateObj.state === 'unknown';
+    const name = c.name ?? a.friendly_name ?? c.entity;
+    const action = a.hvac_action;
+    const actionColor = colorFor(action ?? 'idle', c);
+    const active = ['heating', 'cooling', 'preheating', 'drying', 'defrosting'].includes(action);
+
+    const parts = [];
+    if (c.frame !== false && this._show('name')) parts.push(this._renderHeader(name, actionColor, active));
+    if (unavailable) {
+      parts.push(`<div class="warn">${esc(this._label('unavailable'))}</div>`);
+    } else {
+      if (this._show('faults')) parts.push(this._renderFaults());
+      if (this._show('readout')) parts.push(this._renderReadout(a, stateObj, actionColor));
+      if (this._show('bar')) parts.push(this._renderBar(a));
+      if (this._show('setpoints')) parts.push(this._renderSteppers());
+      if (this._show('humidity') && isNum(a.humidity)) parts.push(this._renderHumidity(a));
+      for (const g of ['hvac_modes', 'preset_modes', 'fan_modes', 'swing_modes', 'swing_horizontal_modes']) {
+        if (this._show(g)) parts.push(this._renderGroup(g, a, stateObj));
+      }
+      if (this._show('sensors')) parts.push(this._renderSensors());
+    }
+    if (c.frame !== false) parts.push(`<div class="foot" style="--frame:${colorFor('frame', c)}"></div>`);
+
+    this.shadowRoot.innerHTML = `${STYLE}<ha-card class="${c.frame === false ? 'frameless' : ''} ${c.layout === 'compact' ? 'compact' : ''}"
+      style="--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)}">
+      <div class="body">${parts.join('')}</div></ha-card>`;
+    this._bind();
+  }
+
+  _renderHeader(name, actionColor, active) {
+    const toggle = this._config.toggle?.entity ? this._renderToggle() : '';
+    return `<div class="head" data-act="title">
+      <div class="elbow"></div>
+      <div class="lamp ${active ? 'pulse' : ''}" style="background:${actionColor}"></div>
+      ${toggle}
+      <div class="title">${esc(String(name).toUpperCase())}</div>
+    </div>`;
+  }
+
+  _renderToggle() {
+    const t = this._config.toggle;
+    const s = this._hass.states[t.entity];
+    const on = s?.state === 'on';
+    const label = t.name ?? s?.attributes?.friendly_name ?? t.entity;
+    return `<button class="pill toggle ${on ? 'on' : ''}" data-act="toggle" style="--c:${on ? colorFor('heat_cool', this._config) : COLORS.inactive}">${esc(String(label).toUpperCase())}</button>`;
+  }
+
+  _renderFaults() {
+    const out = [];
+    for (const f of this._config.faults ?? []) {
+      const s = this._hass.states[f?.entity];
+      if (!s) continue;
+      const on = f.state != null ? s.state === String(f.state) : s.state === 'on';
+      if (!on && f.hide_inactive !== false) continue;
+      const label = f.name ?? s.attributes.friendly_name ?? f.entity;
+      out.push(`<span class="fault ${on ? 'on' : ''}" data-entity="${esc(f.entity)}">${esc(String(label).toUpperCase())}</span>`);
+    }
+    return out.length ? `<div class="faults">${out.join('')}</div>` : '';
+  }
+
+  _renderReadout(a, stateObj, actionColor) {
+    const c = this._config;
+    const items = c.readout ?? ['current_temperature', 'current_humidity', 'hvac_action', 'hvac_mode', 'preset_mode', 'fan_mode'];
+    const cells = [];
+    const u = this._unit;
+    for (const key of items) {
+      let label;
+      let value;
+      let color = '';
+      switch (key) {
+        case 'current_temperature':
+          if (!isNum(a.current_temperature)) continue;
+          label = this._label('interior');
+          value = `${formatNumber(a.current_temperature, Math.max(1, this._decimals()))}${u}`;
+          break;
+        case 'current_humidity':
+          if (!isNum(a.current_humidity)) continue;
+          label = this._label('humidity');
+          value = `${formatNumber(a.current_humidity, 0)}%`;
+          break;
+        case 'hvac_action':
+          if (!a.hvac_action) continue;
+          label = this._label('status');
+          value = prettyName(a.hvac_action, c.names);
+          color = actionColor;
+          break;
+        case 'hvac_mode':
+          label = this._label('mode');
+          value = prettyName(stateObj.state, c.names);
+          color = colorFor(stateObj.state, c);
+          break;
+        case 'preset_mode':
+          if (!a.preset_mode) continue;
+          label = this._label('preset');
+          value = prettyName(a.preset_mode, c.names);
+          break;
+        case 'fan_mode':
+          if (!a.fan_mode) continue;
+          label = this._label('fan');
+          value = prettyName(a.fan_mode, c.names);
+          break;
+        case 'swing_mode':
+          if (!a.swing_mode) continue;
+          label = this._label('swing');
+          value = prettyName(a.swing_mode, c.names);
+          break;
+        case 'target_humidity':
+          if (!isNum(a.humidity)) continue;
+          label = this._label('target_humidity');
+          value = `${formatNumber(a.humidity, 0)}%`;
+          break;
+        default:
+          if (a[key] == null) continue;
+          label = String(key).replace(/_/g, ' ').toUpperCase();
+          value = prettyName(a[key], c.names);
+      }
+      cells.push(`<div class="rk">${esc(label)}</div><div class="rv" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div>`);
+    }
+    return cells.length ? `<div class="readout">${cells.join('')}</div>` : '';
+  }
+
+  _renderBar(a) {
+    const sp = this._setpoints();
+    const { min, max } = this._limits();
+    const c = this._config;
+    const tickList = ticks(min, max, c.layout === 'compact' ? 6 : 12);
+    const tickHtml = tickList
+      .map((t) => `<div class="tick" style="left:${percent(t, min, max)}%"><span>${esc(formatNumber(t, decimalsForStep(t)))}</span></div>`)
+      .join('');
+    let fill = '';
+    let caps = '';
+    if (sp.mode === 'dual') {
+      const l = percent(sp.low, min, max);
+      const h = percent(sp.high, min, max);
+      fill = `<div class="band" style="left:${l}%;width:${h - l}%;background:linear-gradient(90deg, ${colorFor('heat', c)}, ${colorFor('cool', c)})"></div>
+        <div class="edge" style="left:${l}%;background:${colorFor('heat', c)}"></div>
+        <div class="edge" style="left:${h}%;background:${colorFor('cool', c)}"></div>`;
+      caps = `<div class="cap" style="left:${l}%;color:${colorFor('heat', c)}">${esc(this._label('heat'))}</div>
+        <div class="cap" style="left:${h}%;color:${colorFor('cool', c)}">${esc(this._label('cool'))}</div>`;
+    } else if (sp.mode === 'single') {
+      const p = percent(sp.temp, min, max);
+      const col = colorFor(this._stateObj.state, c);
+      fill = `<div class="band" style="left:0;width:${p}%;background:${col};opacity:.55"></div><div class="edge" style="left:${p}%;background:${col}"></div>`;
+      caps = `<div class="cap" style="left:${p}%;color:${col}">${esc(this._label('target'))}</div>`;
+    }
+    let now = '';
+    if (isNum(a.current_temperature)) {
+      const n = percent(Number(a.current_temperature), min, max);
+      now = `<div class="now" style="left:${n}%"><i></i><span>${esc(this._label('now'))}</span></div>`;
+    }
+    return `<div class="barwrap">
+      <div class="caps">${caps}</div>
+      <div class="bar" data-act="bar" role="slider" aria-valuemin="${min}" aria-valuemax="${max}">
+        <div class="trackbg"></div>${fill}${now}
+      </div>
+      <div class="ticks">${tickHtml}</div>
+    </div>`;
+  }
+
+  _stepper(which, label, value, color, pending) {
+    return `<div class="stepper" style="--c:${color}">
+      <div class="slabel">${esc(label)}</div>
+      <button class="arrow down" data-act="nudge" data-which="${which}" data-dir="-1" aria-label="${esc(label)} down">▼</button>
+      <div class="sval ${pending ? 'pending' : ''}">${esc(value)}<small>${esc(this._unit)}</small></div>
+      <button class="arrow up" data-act="nudge" data-which="${which}" data-dir="1" aria-label="${esc(label)} up">▲</button>
+    </div>`;
+  }
+
+  _renderSteppers() {
+    const sp = this._setpoints();
+    const c = this._config;
+    const p = this._pending ?? {};
+    if (sp.mode === 'dual') {
+      return `<div class="steppers">
+        ${this._stepper('low', this._label('heat'), this._fmtTemp(sp.low), colorFor('heat', c), p.low != null)}
+        ${this._stepper('high', this._label('cool'), this._fmtTemp(sp.high), colorFor('cool', c), p.high != null)}
+      </div>`;
+    }
+    if (sp.mode === 'single') {
+      const col = colorFor(this._stateObj.state, c);
+      return `<div class="steppers single">${this._stepper('single', this._label('target'), this._fmtTemp(sp.temp), col, p.temp != null)}</div>`;
+    }
+    return '';
+  }
+
+  _renderHumidity(a) {
+    const v = this._pending?.humidity ?? a.humidity;
+    return `<div class="steppers single">
+      <div class="stepper" style="--c:${colorFor('fan_only', this._config)}">
+        <div class="slabel">${esc(this._label('target_humidity'))}</div>
+        <button class="arrow down" data-act="nudge" data-which="humidity" data-dir="-1" aria-label="humidity down">▼</button>
+        <div class="sval ${this._pending?.humidity != null ? 'pending' : ''}">${esc(formatNumber(v, 0))}<small>%</small></div>
+        <button class="arrow up" data-act="nudge" data-which="humidity" data-dir="1" aria-label="humidity up">▲</button>
+      </div></div>`;
+  }
+
+  _renderGroup(group, a, stateObj) {
+    const c = this._config;
+    const attrList = group === 'hvac_modes' ? a.hvac_modes : a[group];
+    let options = filterOptions(attrList, c[group]);
+    if (group === 'hvac_modes' && !Array.isArray(c[group])) options = sortHvacModes(options);
+    if (options.length === 0) return '';
+    const current = {
+      hvac_modes: stateObj.state,
+      preset_modes: a.preset_mode,
+      fan_modes: a.fan_mode,
+      swing_modes: a.swing_mode,
+      swing_horizontal_modes: a.swing_horizontal_mode,
+    }[group];
+    const style = c.styles?.[group] ?? (options.length > 6 ? 'dropdown' : 'buttons');
+    const showLabel = group !== 'hvac_modes' || c.show_mode_label === true;
+    const label = showLabel ? `<div class="glabel">${esc(this._label(group))}</div>` : '';
+    if (style === 'dropdown') {
+      const opts = options
+        .map((o) => `<option value="${esc(o)}" ${o === current ? 'selected' : ''}>${esc(prettyName(o, c.names))}</option>`)
+        .join('');
+      return `<div class="group">${label}<select data-act="mode" data-group="${group}">${opts}</select></div>`;
+    }
+    const btns = options
+      .map((o) => {
+        const on = o === current;
+        const col = colorFor(o, c);
+        return `<button class="pill ${on ? 'on' : ''}" style="--c:${col}" data-act="mode" data-group="${group}" data-value="${esc(o)}" aria-pressed="${on}">${esc(prettyName(o, c.names))}</button>`;
+      })
+      .join('');
+    return `<div class="group">${label}<div class="pills" style="--n:${options.length}">${btns}</div></div>`;
+  }
+
+  _renderSensors() {
+    const rows = [];
+    for (const s of this._config.sensors ?? []) {
+      const st = this._hass.states[s?.entity];
+      if (!st) continue;
+      let v = s.attribute ? st.attributes[s.attribute] : st.state;
+      if (isNum(v) && isNum(s.decimals)) v = formatNumber(v, Number(s.decimals));
+      const unit = s.unit ?? (s.attribute ? '' : st.attributes.unit_of_measurement ?? '');
+      const label = s.name ?? st.attributes.friendly_name ?? s.entity;
+      rows.push(`<div class="rk" data-entity="${esc(s.entity)}">${esc(String(label).toUpperCase())}</div><div class="rv" data-entity="${esc(s.entity)}">${esc(String(v).toUpperCase())}${esc(unit)}</div>`);
+    }
+    return rows.length ? `<div class="readout sensors">${rows.join('')}</div>` : '';
+  }
+
+  _bind() {
+    const root = this.shadowRoot;
+    root.querySelectorAll('[data-act="nudge"]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._nudge(b.dataset.which, Number(b.dataset.dir));
+      }),
+    );
+    root.querySelectorAll('button[data-act="mode"]').forEach((b) =>
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._setMode(b.dataset.group, b.dataset.value);
+      }),
+    );
+    root.querySelectorAll('select[data-act="mode"]').forEach((s) =>
+      s.addEventListener('change', (e) => {
+        e.stopPropagation();
+        this._setMode(s.dataset.group, s.value);
+      }),
+    );
+    root.querySelector('[data-act="bar"]')?.addEventListener('click', (e) => this._barTap(e));
+    root.querySelector('[data-act="title"] .title')?.addEventListener('click', () =>
+      this._action(this._config.tap_action, this._config.entity),
+    );
+    root.querySelector('[data-act="toggle"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._hass.callService('homeassistant', 'toggle', { entity_id: this._config.toggle.entity });
+    });
+    root.querySelectorAll('[data-entity]').forEach((el) =>
+      el.addEventListener('click', () => fire(this, 'hass-more-info', { entityId: el.dataset.entity })),
+    );
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Styles                                                                   */
+/* ------------------------------------------------------------------------ */
+
+const STYLE = `<style>
+:host { display:block; }
+ha-card {
+  background: var(--lcars-card-background, var(--ha-card-background, var(--card-background-color, #000)));
+  color: var(--lcars-text-light, var(--primary-text-color, #fff));
+  font-family: var(--lcars-font, 'Antonio'), var(--lcars-fallback-font, 'Antonio'), var(--ha-font-family-body, sans-serif);
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  border: none; border-radius: 0; box-shadow: none; overflow: hidden;
+}
+ha-card.frameless { background: none; }
+.body { padding: 0 12px 0 0; display:flex; flex-direction:column; gap:12px; }
+ha-card:not(.frameless) .body { padding: 0 0 0 0; }
+ha-card:not(.frameless) .body > :not(.head):not(.foot) { margin-left: 10px; margin-right: 8px; }
+ha-card.frameless .body { padding: 0; }
+.head { display:flex; align-items:flex-end; gap:8px; height:44px; position:relative; }
+.elbow { width:150px; height:44px; background:var(--frame); border-top-left-radius:32px; flex:0 0 auto; position:relative; }
+.elbow::after { content:''; position:absolute; left:24px; bottom:0; width:126px; height:30px; background:var(--lcars-card-background, var(--ha-card-background, var(--card-background-color, #000))); border-top-left-radius:18px; }
+.head .title { flex:1; text-align:right; font-size:24px; line-height:1; color:var(--frame); cursor:pointer; padding:0 8px 2px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lamp { width:28px; height:14px; border-radius:7px; margin-bottom:4px; flex:0 0 auto; }
+.lamp.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity:.25; } }
+@media (prefers-reduced-motion: reduce) { .lamp.pulse { animation:none; } }
+.foot { height:14px; background:var(--frame); border-bottom-left-radius:14px; width:150px; position:relative; }
+ha-card:not(.frameless) { border-left: 24px solid var(--frame); border-radius: 0; }
+ha-card:not(.frameless) .head .elbow, ha-card:not(.frameless) .foot { margin-left:-24px; }
+.warn { color:${COLORS.fault}; font-size:20px; padding:12px 0; }
+.readout { display:grid; grid-template-columns: max-content minmax(0,1fr) max-content minmax(0,1fr); gap:2px 14px; font-size:18px; align-items:baseline; }
+.readout .rk { color:var(--lbl); }
+.readout .rv { color:var(--val); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.readout.sensors .rk, .readout.sensors .rv { cursor:pointer; }
+.barwrap { position:relative; padding-top:4px; }
+.caps { position:relative; height:18px; font-size:13px; }
+.cap { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.bar { position:relative; height:26px; cursor:pointer; }
+.trackbg { position:absolute; inset:0; background:var(--track); border-radius:13px; opacity:.55; }
+.band { position:absolute; top:0; bottom:0; }
+.edge { position:absolute; top:-4px; bottom:-4px; width:6px; margin-left:-3px; border-radius:3px; }
+.now { position:absolute; top:-2px; bottom:-2px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; pointer-events:none; }
+.now i { width:3px; flex:1; background:${COLORS.now}; box-shadow:0 0 4px #000; }
+.now span { position:absolute; left:7px; top:50%; transform:translateY(-50%); font-size:12px; color:${COLORS.now}; text-shadow:0 0 3px #000, 0 0 3px #000; }
+.ticks { position:relative; height:16px; margin-top:4px; font-size:11px; color:var(--lbl); }
+.tick { position:absolute; transform:translateX(-50%); }
+.tick::before { content:''; position:absolute; left:50%; top:-6px; width:1px; height:5px; background:var(--lbl); }
+.steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.steppers.single { grid-template-columns:1fr; }
+.stepper { display:grid; grid-template-columns: auto 52px minmax(0,1fr) 52px; align-items:center; gap:6px; }
+.slabel { color:var(--c); font-size:18px; min-width:56px; }
+.arrow { height:44px; border:none; background:var(--c); color:var(--lcars-text-dark, #000); font:inherit; font-size:20px; cursor:pointer; padding:0; }
+.arrow.down { border-radius:22px 0 0 22px; }
+.arrow.up { border-radius:0 22px 22px 0; }
+.arrow:active { filter:brightness(1.4); }
+.sval { text-align:center; font-size:34px; line-height:1; color:var(--c); }
+.sval small { font-size:14px; margin-left:2px; }
+.sval.pending { animation: blink .8s steps(2) infinite; }
+@keyframes blink { 50% { opacity:.45; } }
+@media (prefers-reduced-motion: reduce) { .sval.pending { animation:none; text-decoration:underline; } }
+.group { display:flex; flex-direction:column; gap:4px; }
+.glabel { color:var(--lbl); font-size:13px; }
+.pills { display:grid; grid-template-columns:repeat(var(--n), minmax(0,1fr)); gap:6px; }
+.pill { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; text-align:right; padding:0 14px 4px; display:flex; align-items:flex-end; justify-content:flex-end; cursor:pointer; white-space:nowrap; overflow:hidden; }
+.pill.on { background:var(--c); color:var(--lcars-text-dark, #000); }
+.pill:active { filter:brightness(1.3); }
+.toggle { height:22px; font-size:13px; padding:0 10px 2px; margin-bottom:4px; flex:0 0 auto; }
+select { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; padding:0 14px; text-transform:uppercase; }
+.faults { display:flex; flex-wrap:wrap; gap:6px; }
+.fault { background:var(--inactive); color:var(--lcars-text-light,#fff); border-radius:12px; padding:2px 12px; font-size:14px; cursor:pointer; }
+.fault.on { background:${COLORS.fault}; animation: pulse 1.2s ease-in-out infinite; }
+ha-card.compact .sval { font-size:28px; }
+ha-card.compact .arrow { height:38px; }
+</style>`;
+
+/* ------------------------------------------------------------------------ */
+/* Editor                                                                   */
+/* ------------------------------------------------------------------------ */
+
+export class LcarsThermostatCardEditor extends Base {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _schema() {
+    const a = this._hass?.states?.[this._config?.entity]?.attributes ?? {};
+    const multi = (list) => ({ select: { multiple: true, mode: 'list', options: (list ?? []).map((v) => ({ value: v, label: prettyName(v) })) } });
+    const groups = [];
+    if (a.hvac_modes?.length) groups.push({ name: 'hvac_modes', selector: multi(a.hvac_modes) });
+    if (a.preset_modes?.length) groups.push({ name: 'preset_modes', selector: multi(a.preset_modes) });
+    if (a.fan_modes?.length) groups.push({ name: 'fan_modes', selector: multi(a.fan_modes) });
+    if (a.swing_modes?.length) groups.push({ name: 'swing_modes', selector: multi(a.swing_modes) });
+    if (a.swing_horizontal_modes?.length) groups.push({ name: 'swing_horizontal_modes', selector: multi(a.swing_horizontal_modes) });
+    return [
+      { name: 'entity', required: true, selector: { entity: { domain: 'climate' } } },
+      { name: 'name', selector: { text: {} } },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'layout', selector: { select: { mode: 'dropdown', options: [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Compact' }] } } },
+          { name: 'frame', selector: { boolean: {} } },
+        ],
+      },
+      {
+        type: 'expandable',
+        name: '',
+        title: 'Temperature',
+        schema: [
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'step', selector: { number: { min: 0.1, max: 5, step: 0.1, mode: 'box' } } },
+              { name: 'decimals', selector: { number: { min: 0, max: 2, mode: 'box' } } },
+              { name: 'min', selector: { number: { mode: 'box', step: 0.5 } } },
+              { name: 'max', selector: { number: { mode: 'box', step: 0.5 } } },
+              { name: 'gap', selector: { number: { min: 0, max: 10, step: 0.5, mode: 'box' } } },
+              { name: 'debounce', selector: { number: { min: 0, max: 5000, step: 100, mode: 'box', unit_of_measurement: 'ms' } } },
+            ],
+          },
+        ],
+      },
+      ...(groups.length ? [{ type: 'expandable', name: '', title: 'Modes shown (empty = all)', schema: groups }] : []),
+    ];
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    if (!this._form) {
+      this._form = document.createElement('ha-form');
+      this._form.computeLabel = (s) =>
+        ({
+          entity: 'Entity',
+          name: 'Name',
+          layout: 'Layout',
+          frame: 'LCARS frame',
+          step: 'Step',
+          decimals: 'Decimals',
+          min: 'Minimum',
+          max: 'Maximum',
+          gap: 'Minimum heat/cool gap',
+          debounce: 'Send delay',
+          hvac_modes: 'HVAC modes',
+          preset_modes: 'Presets',
+          fan_modes: 'Fan modes',
+          swing_modes: 'Swing modes',
+          swing_horizontal_modes: 'Horizontal swing modes',
+        })[s.name] ?? s.name;
+      this._form.addEventListener('value-changed', (ev) => {
+        const cfg = { ...ev.detail.value };
+        for (const k of Object.keys(cfg)) {
+          if (cfg[k] === '' || cfg[k] === undefined || (Array.isArray(cfg[k]) && cfg[k].length === 0)) delete cfg[k];
+        }
+        this._config = cfg;
+        fire(this, 'config-changed', { config: cfg });
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.data = { layout: 'full', frame: true, ...this._config };
+    this._form.schema = this._schema();
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Registration                                                             */
+/* ------------------------------------------------------------------------ */
+
+if (globalThis.customElements) {
+  if (!customElements.get(CARD_TAG)) customElements.define(CARD_TAG, LcarsThermostatCard);
+  if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, LcarsThermostatCardEditor);
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some((c) => c.type === CARD_TAG)) {
+    window.customCards.push({
+      type: CARD_TAG,
+      name: 'LCARS Thermostat',
+      description: 'LCARS-style thermostat for any climate entity: comfort-band bar, ▲/▼ setpoint steppers, modes, presets, fan and swing.',
+      preview: true,
+      documentationURL: 'https://github.com/dskindell/ha-lcars-thermostat-card',
+    });
+  }
+  console.info(`%c LCARS-THERMOSTAT-CARD %c ${VERSION} `, 'background:#ff9966;color:#000;font-weight:700', 'background:#000;color:#ff9966');
+}
