@@ -132,11 +132,23 @@ With HA-LCARS installed, the card uses its colour names, so it follows the theme
 
 ## Development
 
-`dist/ha-lcars-thermostat-card.js` is the whole card: no build step and no dependencies. Its logic is exported as plain functions and tested with Node's built-in test runner:
+`dist/ha-lcars-thermostat-card.js` is the whole card: no build step and no runtime dependencies. Tests use Node's built-in test runner (Node 22 or later):
 
 ```sh
+npm ci
 npm test
 ```
+
+- `test/logic.test.mjs` covers the setpoint, scale and mode rules, which the card exports as plain functions.
+- `test/render.test.mjs` builds the card in a simulated browser ([happy-dom](https://github.com/capricorn86/happy-dom)) with fake thermostats, and checks what it draws and which Home Assistant actions its buttons call.
+
+Every push and pull request runs the tests and the Marketplace validation. Both must pass before a pull request can merge into `main`.
+
+### Releasing
+
+1. Set the same version in `package.json` and in `VERSION` at the top of the card (a test checks they match).
+2. Commit, then push a tag: `git tag v0.3.0 && git push origin v0.3.0`.
+3. The release workflow runs the tests, checks the tag matches the version, and publishes a GitHub release with the card attached. The Marketplace offers the newest release as an update.
 
 ## License
 

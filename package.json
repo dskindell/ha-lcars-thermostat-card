@@ -1,11 +1,14 @@
 {
   "name": "ha-lcars-thermostat-card",
-  "version": "0.1.0",
+  "version": "0.2.2",
   "description": "LCARS-style thermostat card for Home Assistant, for any climate entity",
   "type": "module",
   "private": true,
   "license": "MIT",
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4"
   }
 }

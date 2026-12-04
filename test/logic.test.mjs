@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+  VERSION,
   barView,
   pillMinWidth,
   hasViewToggle,
@@ -133,4 +135,9 @@ test('pillMinWidth grows with the longest name and has a floor', () => {
   assert.equal(pillMinWidth(['HEAT·COOL', 'OFF']), 79);
   assert.ok(pillMinWidth(['SUPERPOWERFUL']) > pillMinWidth(['HEAT·COOL']));
   assert.equal(pillMinWidth([]), 64);
+});
+
+test('package.json and the card report the same version', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
+  assert.equal(pkg.version, VERSION);
 });

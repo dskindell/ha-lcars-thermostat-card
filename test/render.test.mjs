@@ -1,0 +1,227 @@
+// Render tests: build the real card in a simulated browser, with fake
+// thermostats, and check what it draws and which actions it calls.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+
+let card; // tag name, set once the module has loaded
+
+before(async () => {
+  GlobalRegistrator.register();
+  // The card only defines its elements when a browser is present, so load it
+  // after the simulated browser is registered.
+  await import('../dist/ha-lcars-thermostat-card.js');
+  card = 'ha-lcars-thermostat-card';
+});
+
+after(async () => {
+  await GlobalRegistrator.unregister();
+});
+
+const DUAL = {
+  entity_id: 'climate.test',
+  state: 'heat_cool',
+  last_updated: '1',
+  attributes: {
+    friendly_name: 'Test',
+    hvac_modes: ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'],
+    hvac_action: 'idle',
+    current_temperature: 66,
+    target_temp_low: 65,
+    target_temp_high: 70,
+    target_temp_step: 0.5,
+    min_temp: 60,
+    max_temp: 80,
+    current_humidity: 50,
+    humidity: 45,
+    min_humidity: 30,
+    max_humidity: 99,
+    preset_modes: ['none', 'eco', 'away'],
+    preset_mode: 'none',
+    fan_modes: ['auto', 'low', 'high'],
+    fan_mode: 'auto',
+  },
+};
+
+const SINGLE = {
+  entity_id: 'climate.furnace',
+  state: 'heat',
+  last_updated: '1',
+  attributes: {
+    friendly_name: 'Furnace',
+    hvac_modes: ['off', 'heat'],
+    hvac_action: 'heating',
+    current_temperature: 64,
+    temperature: 68,
+    min_temp: 45,
+    max_temp: 95,
+  },
+};
+
+function fakeHass(...states) {
+  const calls = [];
+  return {
+    calls,
+    states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
+    config: { unit_system: { temperature: '°F' } },
+    callService: async (domain, service, data) => {
+      calls.push({ domain, service, data });
+    },
+  };
+}
+
+function withState(base, state, attrs = {}) {
+  return { ...base, state, last_updated: String(Math.random()), attributes: { ...base.attributes, ...attrs } };
+}
+
+function mount(config, hass) {
+  const el = document.createElement(card);
+  el.setConfig({ debounce: 0, ...config });
+  el.hass = hass;
+  document.body.appendChild(el);
+  return el;
+}
+
+const $ = (el, sel) => el.shadowRoot.querySelector(sel);
+const $$ = (el, sel) => [...el.shadowRoot.querySelectorAll(sel)];
+const text = (el, sel) => $$(el, sel).map((n) => n.textContent.trim());
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+test('setConfig rejects missing and non-climate entities', () => {
+  const el = document.createElement(card);
+  assert.throws(() => el.setConfig({}), /entity is required/);
+  assert.throws(() => el.setConfig({ entity: 'light.kitchen' }), /climate entity/);
+});
+
+test('dual setpoints: heat and cool steppers, bar, NOW marker and all modes', () => {
+  const el = mount({ entity: 'climate.test' }, fakeHass(DUAL));
+  assert.deepEqual(text(el, '.stepper .slabel'), ['HEAT', 'COOL']);
+  assert.ok($(el, '.bar .now'), 'NOW marker on the bar');
+  assert.equal($$(el, '.pills [data-group="hvac_modes"]').length, 7, 'every HVAC mode is a button');
+  assert.equal($(el, '[data-group="hvac_modes"].on').dataset.value, 'heat_cool');
+  assert.ok(!$(el, '[data-which="humidity"]'), 'no humidity stepper outside dry and auto');
+  assert.ok(!$(el, '.viewtoggle'), 'no TEMP / HUMIDITY switch outside auto');
+});
+
+test('▲ on heat sends one set_temperature with both setpoints', async () => {
+  const hass = fakeHass(DUAL);
+  const el = mount({ entity: 'climate.test' }, hass);
+  $(el, '[data-which="low"][data-dir="1"]').click();
+  await tick();
+  assert.deepEqual(hass.calls, [
+    { domain: 'climate', service: 'set_temperature', data: { entity_id: 'climate.test', target_temp_low: 65.5, target_temp_high: 70 } },
+  ]);
+});
+
+test('taps are collected and sent once after the debounce', async () => {
+  const hass = fakeHass(DUAL);
+  const el = mount({ entity: 'climate.test', debounce: 30 }, hass);
+  const up = () => $(el, '[data-which="high"][data-dir="1"]');
+  up().click();
+  up().click();
+  up().click();
+  assert.equal(hass.calls.length, 0, 'nothing sent while tapping');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(hass.calls.length, 1);
+  assert.equal(hass.calls[0].data.target_temp_high, 71.5);
+});
+
+test('single setpoint: one TARGET stepper sends temperature', async () => {
+  const hass = fakeHass(SINGLE);
+  const el = mount({ entity: 'climate.furnace' }, hass);
+  assert.deepEqual(text(el, '.stepper .slabel'), ['TARGET']);
+  $(el, '[data-which="single"][data-dir="-1"]').click();
+  await tick();
+  assert.deepEqual(hass.calls[0].data, { entity_id: 'climate.furnace', temperature: 67 });
+});
+
+test('mode, preset and fan buttons call their actions', async () => {
+  const hass = fakeHass(DUAL);
+  const el = mount({ entity: 'climate.test', styles: { preset_modes: 'buttons' } }, hass);
+  $(el, '[data-group="hvac_modes"][data-value="cool"]').click();
+  $(el, '[data-group="preset_modes"][data-value="eco"]').click();
+  $(el, '[data-group="fan_modes"][data-value="high"]').click();
+  await tick();
+  assert.deepEqual(
+    hass.calls.map((c) => [c.service, c.data]),
+    [
+      ['set_hvac_mode', { entity_id: 'climate.test', hvac_mode: 'cool' }],
+      ['set_preset_mode', { entity_id: 'climate.test', preset_mode: 'eco' }],
+      ['set_fan_mode', { entity_id: 'climate.test', fan_mode: 'high' }],
+    ],
+  );
+});
+
+test('hvac_modes and preset_modes options restrict and hide rows', () => {
+  const el = mount({ entity: 'climate.test', hvac_modes: ['off', 'heat_cool'], preset_modes: false }, fakeHass(DUAL));
+  assert.deepEqual(
+    $$(el, '[data-group="hvac_modes"]').map((b) => b.dataset.value),
+    ['off', 'heat_cool'],
+  );
+  assert.equal($$(el, '[data-group="preset_modes"]').length, 0);
+});
+
+test('dry mode: the bar shows humidity and the stepper sets it', async () => {
+  const hass = fakeHass(withState(DUAL, 'dry'));
+  const el = mount({ entity: 'climate.test' }, hass);
+  assert.ok(text(el, '.tick span').every((t) => t.endsWith('%')), 'humidity scale');
+  assert.deepEqual(text(el, '.stepper .slabel'), ['TARGET HUM']);
+  $(el, '[data-which="humidity"][data-dir="1"]').click();
+  await tick();
+  assert.deepEqual(hass.calls[0], { domain: 'climate', service: 'set_humidity', data: { entity_id: 'climate.test', humidity: 46 } });
+});
+
+test('auto mode: TEMP / HUMIDITY switch changes the bar', () => {
+  const el = mount({ entity: 'climate.test' }, fakeHass(withState(DUAL, 'auto')));
+  assert.ok($(el, '.viewtoggle'), 'switch shown in auto');
+  assert.deepEqual(text(el, '.stepper .slabel'), ['HEAT', 'COOL']);
+  $(el, '[data-act="view"][data-view="humidity"]').click();
+  assert.deepEqual(text(el, '.stepper .slabel'), ['TARGET HUM']);
+  $(el, '[data-act="view"][data-view="temperature"]').click();
+  assert.deepEqual(text(el, '.stepper .slabel'), ['HEAT', 'COOL']);
+});
+
+test('no target humidity: no humidity view in dry mode', () => {
+  const attrs = { ...DUAL.attributes };
+  delete attrs.humidity;
+  const el = mount({ entity: 'climate.test' }, fakeHass({ ...DUAL, state: 'dry', attributes: attrs }));
+  assert.ok(!$(el, '[data-which="humidity"]'));
+  assert.ok(!text(el, '.tick span').some((t) => t.endsWith('%')));
+});
+
+test('scale labels at the ends stay inside the bar', () => {
+  const el = mount({ entity: 'climate.test' }, fakeHass(DUAL));
+  const ticks = $$(el, '.tick');
+  assert.ok(ticks[0].classList.contains('start'));
+  assert.ok(ticks.at(-1).classList.contains('end'));
+});
+
+test('unavailable entity shows a warning and no controls', () => {
+  const el = mount({ entity: 'climate.test' }, fakeHass({ ...DUAL, state: 'unavailable', attributes: {} }));
+  assert.ok($(el, '.warn'));
+  assert.equal($$(el, '.arrow').length, 0);
+});
+
+test('missing entity does not throw', () => {
+  const el = mount({ entity: 'climate.gone' }, fakeHass(DUAL));
+  assert.ok(el.shadowRoot.innerHTML.length > 0);
+});
+
+test('compact layout hides the readings and the bar', () => {
+  const el = mount({ entity: 'climate.test', layout: 'compact' }, fakeHass(DUAL));
+  assert.ok(!$(el, '.readout'));
+  assert.ok(!$(el, '.bar'));
+  assert.equal($$(el, '.stepper').length, 2);
+});
+
+test('frame: false drops the LCARS frame', () => {
+  const framed = mount({ entity: 'climate.test' }, fakeHass(DUAL));
+  const bare = mount({ entity: 'climate.test', frame: false }, fakeHass(DUAL));
+  assert.ok($(framed, '.elbow'));
+  assert.ok(!$(bare, '.elbow'));
+});
+
+test('the card is listed for the card picker and has an editor', () => {
+  assert.ok(window.customCards.some((c) => c.type === card));
+  assert.ok(customElements.get('ha-lcars-thermostat-card-editor'));
+});
