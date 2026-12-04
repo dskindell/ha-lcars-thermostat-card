@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.2.2';
+export const VERSION = '0.3.0';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -92,9 +92,28 @@ function isNum(v) {
  */
 export function temperatureLimits(attrs, config = {}, unit = '°C') {
   const step = Number(config.step ?? attrs?.target_temp_step ?? (unit === '°C' ? 0.5 : 1));
-  const min = Number(config.min ?? attrs?.min_temp ?? (unit === '°C' ? 7 : 45));
-  const max = Number(config.max ?? attrs?.max_temp ?? (unit === '°C' ? 35 : 95));
-  return { step, min, max };
+  const range = narrowRange(
+    attrs?.min_temp ?? (unit === '°C' ? 7 : 45),
+    attrs?.max_temp ?? (unit === '°C' ? 35 : 95),
+    config.min,
+    config.max,
+  );
+  return { step, ...range };
+}
+
+/**
+ * The range the card offers: the entity's own range, narrowed by the
+ * configured min and max but never widened past it, since the entity would
+ * reject a value outside its range. A configured range that leaves nothing
+ * (min at or above max) is ignored.
+ */
+export function narrowRange(entityMin, entityMax, configMin, configMax) {
+  const lo = Number(entityMin);
+  const hi = Number(entityMax);
+  const isSet = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+  const min = isSet(configMin) ? Math.min(Math.max(Number(configMin), lo), hi) : lo;
+  const max = isSet(configMax) ? Math.max(Math.min(Number(configMax), hi), lo) : hi;
+  return min < max ? { min, max } : { min: lo, max: hi };
 }
 
 /**
@@ -169,8 +188,7 @@ export function hasViewToggle(hvacMode, attrs, config = {}) {
 export function humidityLimits(attrs, config = {}) {
   return {
     step: Number(config.humidity_step ?? attrs?.target_humidity_step ?? 1),
-    min: Number(attrs?.min_humidity ?? 30),
-    max: Number(attrs?.max_humidity ?? 99),
+    ...narrowRange(attrs?.min_humidity ?? 30, attrs?.max_humidity ?? 99, config.humidity_min, config.humidity_max),
   };
 }
 
@@ -1042,6 +1060,22 @@ export class LcarsThermostatCardEditor extends Base {
           },
         ],
       },
+      {
+        type: 'expandable',
+        name: '',
+        title: 'Humidity',
+        schema: [
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'humidity_step', selector: { number: { min: 1, max: 10, step: 1, mode: 'box', unit_of_measurement: '%' } } },
+              { name: 'humidity_min', selector: { number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' } } },
+              { name: 'humidity_max', selector: { number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' } } },
+            ],
+          },
+        ],
+      },
       ...(groups.length ? [{ type: 'expandable', name: '', title: 'Modes shown (empty = all)', schema: groups }] : []),
     ];
   }
@@ -1061,6 +1095,9 @@ export class LcarsThermostatCardEditor extends Base {
           min: 'Minimum',
           max: 'Maximum',
           gap: 'Minimum heat/cool gap',
+          humidity_step: 'Step',
+          humidity_min: 'Minimum',
+          humidity_max: 'Maximum',
           debounce: 'Send delay',
           hvac_modes: 'HVAC modes',
           preset_modes: 'Presets',

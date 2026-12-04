@@ -196,6 +196,26 @@ test('scale labels at the ends stay inside the bar', () => {
   assert.ok(ticks.at(-1).classList.contains('end'));
 });
 
+test('configured ranges limit the steppers and the humidity bar', async () => {
+  const hass = fakeHass(withState(DUAL, 'dry'));
+  const el = mount({ entity: 'climate.test', humidity_min: 40, humidity_max: 46 }, hass);
+  const ticks = text(el, '.tick span');
+  assert.equal(ticks[0], '40%');
+  const up = () => $(el, '[data-which="humidity"][data-dir="1"]');
+  for (let i = 0; i < 5; i++) up().click();
+  await tick();
+  assert.equal(hass.calls.at(-1).data.humidity, 46, 'stops at humidity_max');
+});
+
+test('a configured max above the entity limit is not offered', async () => {
+  const hass = fakeHass(withState(DUAL, 'heat_cool', { target_temp_high: 79.5 }));
+  const el = mount({ entity: 'climate.test', max: 90 }, hass);
+  $(el, '[data-which="high"][data-dir="1"]').click();
+  $(el, '[data-which="high"][data-dir="1"]').click();
+  await tick();
+  assert.equal(hass.calls.at(-1).data.target_temp_high, 80, 'entity max_temp is 80');
+});
+
 test('unavailable entity shows a warning and no controls', () => {
   const el = mount({ entity: 'climate.test' }, fakeHass({ ...DUAL, state: 'unavailable', attributes: {} }));
   assert.ok($(el, '.warn'));

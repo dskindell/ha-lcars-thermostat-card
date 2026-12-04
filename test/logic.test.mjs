@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   VERSION,
   barView,
+  narrowRange,
   pillMinWidth,
   hasViewToggle,
   humidityLimits,
@@ -140,4 +141,23 @@ test('pillMinWidth grows with the longest name and has a floor', () => {
 test('package.json and the card report the same version', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
   assert.equal(pkg.version, VERSION);
+});
+
+test('temperatureLimits: config narrows the entity range but never widens it', () => {
+  const a = { min_temp: 64, max_temp: 75 };
+  assert.deepEqual(temperatureLimits(a, { min: 66, max: 72 }, '°F'), { step: 1, min: 66, max: 72 });
+  assert.deepEqual(temperatureLimits(a, { min: 50, max: 90 }, '°F'), { step: 1, min: 64, max: 75 });
+  assert.deepEqual(temperatureLimits(a, { min: 74, max: 66 }, '°F'), { step: 1, min: 64, max: 75 });
+});
+
+test('narrowRange ignores empty values and ranges that leave nothing', () => {
+  assert.deepEqual(narrowRange(30, 99, undefined, null), { min: 30, max: 99 });
+  assert.deepEqual(narrowRange(30, 99, '', 60), { min: 30, max: 60 });
+  assert.deepEqual(narrowRange(30, 99, 99, 120), { min: 30, max: 99 });
+});
+
+test('humidityLimits: humidity_min and humidity_max narrow the entity range', () => {
+  const a = { min_humidity: 30, max_humidity: 99 };
+  assert.deepEqual(humidityLimits(a, { humidity_min: 40, humidity_max: 60 }), { step: 1, min: 40, max: 60 });
+  assert.deepEqual(humidityLimits(a, { humidity_min: 10, humidity_max: 100 }), { step: 1, min: 30, max: 99 });
 });

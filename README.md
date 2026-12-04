@@ -93,7 +93,7 @@ toggle:
 | `frame` | `true` | Draw the LCARS frame (side bar, elbow and title). `false` for a bare card inside your own frame |
 | `background` | transparent | Card background, any CSS colour |
 | `step` | entity's `target_temp_step`, else 0.5 °C / 1 °F | How far one ▼/▲ tap moves a setpoint |
-| `min`, `max` | entity's `min_temp`, `max_temp` | Range of the bar and the steppers |
+| `min`, `max` | entity's `min_temp`, `max_temp` | Range of the bar and the steppers. Narrows the thermostat's own range but never widens it, since the thermostat would reject values outside it |
 | `gap` | `0` | Smallest allowed distance between heat and cool. Moving one past it pushes the other |
 | `decimals` | from the step | Decimal places for setpoints |
 | `unit` | Home Assistant's unit | Unit shown after setpoints |
@@ -108,6 +108,7 @@ toggle:
 | `readout` | temperature, humidity, action, mode, preset, fan | Which readings to show, in order: `current_temperature`, `current_humidity`, `hvac_action`, `hvac_mode`, `preset_mode`, `fan_mode`, `swing_mode`, `target_humidity`, or any attribute name |
 | `show` | all on | Hide parts: `name`, `readout`, `bar`, `setpoints`, `humidity` (the humidity view and its switch), `hvac_modes`, `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes`, `sensors`, `faults` (for example `show: {bar: false}`) |
 | `humidity_step` | entity's `target_humidity_step`, else 1 | Step for the target humidity stepper |
+| `humidity_min`, `humidity_max` | entity's `min_humidity`, `max_humidity` | Range of the humidity bar and stepper. Like `min`/`max`, it can narrow the thermostat's range but not widen it |
 | `humidity_modes` | `[dry]` | HVAC modes where the bar shows humidity instead of temperature |
 | `humidity_toggle_modes` | `[auto]` | HVAC modes where a TEMP / HUMIDITY switch picks the bar's scale |
 | `sensors` | none | Extra rows: `entity`, `name`, `attribute`, `unit`, `decimals`. Tap a row for its more-info |
