@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1-beta.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -977,13 +977,13 @@ const STYLE = `<style>
 .steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
 .steppers.single { grid-template-columns:1fr 1fr; }
 .steppers.single > .stepper { grid-column: 1; }
-.stepper { display:grid; grid-template-columns: 52px minmax(0,1fr) 52px; grid-template-rows: auto 44px; align-items:center; column-gap:6px; row-gap:2px; }
+.stepper { display:grid; grid-template-columns: minmax(30px,52px) auto minmax(30px,52px); grid-template-rows: auto 44px; align-items:center; column-gap:6px; row-gap:2px; }
 .slabel { grid-column: 1 / -1; color:var(--c); font-size:15px; text-align:center; line-height:1.1; }
 .arrow { height:44px; border:none; background:var(--c); color:var(--lcars-text-dark, #000); font:inherit; font-size:20px; cursor:pointer; padding:0; }
 .arrow.down { border-radius:22px 0 0 22px; }
 .arrow.up { border-radius:0 22px 22px 0; }
 .arrow:active { filter:brightness(1.4); }
-.sval { text-align:center; font-size:34px; line-height:1; color:var(--c); }
+.sval { text-align:center; font-size:34px; line-height:1; color:var(--c); white-space:nowrap; }
 .sval small { font-size:14px; margin-left:2px; }
 .sval.pending { animation: blink .8s steps(2) infinite; }
 @keyframes blink { 50% { opacity:.45; } }

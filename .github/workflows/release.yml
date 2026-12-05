@@ -36,5 +36,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A tag with a suffix (v0.3.1-beta.1) is a pre-release: HACS offers
+          # it only to people who turned on "Show beta versions".
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/ha-lcars-thermostat-card.js \
-            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag $pre
