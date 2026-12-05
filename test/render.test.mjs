@@ -253,6 +253,14 @@ test('frame: right mirrors the frame; true and unset draw it on the left', () =>
   assert.ok($(right, '.card.right .side'));
 });
 
+test('a framed compact card asks for room for its frame', () => {
+  const rows = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getGridOptions().rows;
+  assert.equal(rows({}), 7);
+  assert.equal(rows({ layout: 'compact' }), 4);
+  assert.equal(rows({ layout: 'compact', frame: 'right' }), 4);
+  assert.equal(rows({ layout: 'compact', frame: false }), 3);
+});
+
 test('the card is listed for the card picker and has an editor', () => {
   assert.ok(window.customCards.some((c) => c.type === card));
   assert.ok(customElements.get('ha-lcars-thermostat-card-editor'));

@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.4.0-beta.1';
+export const VERSION = '0.4.0-beta.2';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -346,13 +346,19 @@ export class LcarsThermostatCard extends Base {
     return this._hass;
   }
 
+  /** Rows the card needs: a framed compact card (about 200px) needs a 4th. */
+  _rows() {
+    if (this._config?.layout !== 'compact') return 7;
+    return frameSide(this._config.frame) ? 4 : 3;
+  }
+
   getCardSize() {
-    return this._config?.layout === 'compact' ? 3 : 7;
+    return this._rows();
   }
 
   getGridOptions() {
     const compact = this._config?.layout === 'compact';
-    return { columns: 12, rows: compact ? 3 : 7, min_columns: 6, min_rows: compact ? 2 : 4 };
+    return { columns: 12, rows: this._rows(), min_columns: 6, min_rows: compact ? 2 : 4 };
   }
 
   connectedCallback() {
