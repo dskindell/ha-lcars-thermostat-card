@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.4.0-beta.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -199,6 +199,16 @@ export function humidityLimits(attrs, config = {}) {
 export function pillMinWidth(names) {
   const longest = Math.max(0, ...names.map((n) => String(n).length));
   return Math.max(64, Math.ceil(longest * 6.5 + 20));
+}
+
+/**
+ * Which side the LCARS frame's side bar and elbows sit on: 'left', 'right',
+ * or null for no frame. `true` and an unset value mean 'left' and `false`
+ * means none, as before `left` and `right` existed.
+ */
+export function frameSide(frame) {
+  if (frame === false || frame === 'none') return null;
+  return frame === 'right' ? 'right' : 'left';
 }
 
 /** One tick on the bar's scale; labels at the ends are kept inside the card. */
@@ -598,15 +608,16 @@ export class LcarsThermostatCard extends Base {
       if (this._show('sensors')) parts.push(this._renderSensors());
     }
     const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${c.background};` : ''}`;
-    const cls = `card ${c.layout === 'compact' ? 'compact' : ''}`;
+    const side = frameSide(c.frame);
+    const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''}`;
     const body = `<div class="body">${parts.join('')}</div>`;
     const inner =
-      c.frame === false
+      !side
         ? body
         : `${this._renderHeader(this._show('name') ? name : '', actionColor, active)}
            <div class="mid"><div class="side"></div>${body}</div>
            <div class="foot"><div class="elbow bottom"></div><div class="fbar"></div></div>`;
-    this.shadowRoot.innerHTML = `${STYLE}<div class="${cls} ${c.frame === false ? '' : 'framed'}" style="${vars}">${inner}</div>`;
+    this.shadowRoot.innerHTML = `${STYLE}<div class="${cls}" style="${vars}">${inner}</div>`;
     this._bind();
   }
 
@@ -941,6 +952,19 @@ const STYLE = `<style>
   -webkit-mask: linear-gradient(#000 0 0) left bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 0%, transparent 13px, #000 14px) left 24px bottom 10px / 14px 14px no-repeat;
           mask: linear-gradient(#000 0 0) left bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 0%, transparent 13px, #000 14px) left 24px bottom 10px / 14px 14px no-repeat;
 }
+.right .head, .right .mid, .right .foot { flex-direction:row-reverse; }
+.right .elbow.top {
+  border-top-left-radius:0; border-top-right-radius:32px;
+  -webkit-mask: linear-gradient(#000 0 0) right top / 100% 12px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 100%, transparent 17px, #000 18px) right 24px top 12px / 18px 18px no-repeat;
+          mask: linear-gradient(#000 0 0) right top / 100% 12px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 100%, transparent 17px, #000 18px) right 24px top 12px / 18px 18px no-repeat;
+}
+.right .elbow.bottom {
+  border-bottom-left-radius:0; border-bottom-right-radius:24px;
+  -webkit-mask: linear-gradient(#000 0 0) right bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 0%, transparent 13px, #000 14px) right 24px bottom 10px / 14px 14px no-repeat;
+          mask: linear-gradient(#000 0 0) right bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 0%, transparent 13px, #000 14px) right 24px bottom 10px / 14px 14px no-repeat;
+}
+.right .hrow { left:8px; right:160px; flex-direction:row-reverse; }
+.right.framed .body { padding:6px 0 6px 8px; }
 .hbar { flex:1; height:12px; background:var(--frame); }
 .hrow { position:absolute; left:160px; right:8px; bottom:0; display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
 .hrow .title { font-size:24px; line-height:1; color:var(--frame); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1038,7 +1062,7 @@ export class LcarsThermostatCardEditor extends Base {
         name: '',
         schema: [
           { name: 'layout', selector: { select: { mode: 'dropdown', options: [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Compact' }] } } },
-          { name: 'frame', selector: { boolean: {} } },
+          { name: 'frame', selector: { select: { mode: 'dropdown', options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'none', label: 'None' }] } } },
         ],
       },
       {
@@ -1107,6 +1131,7 @@ export class LcarsThermostatCardEditor extends Base {
         })[s.name] ?? s.name;
       this._form.addEventListener('value-changed', (ev) => {
         const cfg = { ...ev.detail.value };
+        if (cfg.frame === 'none') cfg.frame = false;
         for (const k of Object.keys(cfg)) {
           if (cfg[k] === '' || cfg[k] === undefined || (Array.isArray(cfg[k]) && cfg[k].length === 0)) delete cfg[k];
         }
@@ -1116,7 +1141,7 @@ export class LcarsThermostatCardEditor extends Base {
       this.appendChild(this._form);
     }
     this._form.hass = this._hass;
-    this._form.data = { layout: 'full', frame: true, ...this._config };
+    this._form.data = { layout: 'full', ...this._config, frame: frameSide(this._config.frame) ?? 'none' };
     this._form.schema = this._schema();
   }
 }

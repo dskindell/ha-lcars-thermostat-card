@@ -32,6 +32,8 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 
 ![Compact layout](docs/compact.png)
 
+**Mirrored frame** (`frame: right`) puts the side bar and elbows on the right and the title on the left.
+
 **Frameless** (`frame: false`), for placing inside your own LCARS frame:
 
 ![Frameless](docs/frameless.png)
@@ -90,7 +92,7 @@ toggle:
 | `entity` | required | A `climate` entity |
 | `name` | entity name | Title in the header |
 | `layout` | `full` | `full` or `compact` (compact hides the readings, the bar and the sensors) |
-| `frame` | `true` | Draw the LCARS frame (side bar, elbow and title). `false` for a bare card inside your own frame |
+| `frame` | `left` | Which side the LCARS frame (side bar and elbows) sits on: `left` or `right`. `false` for a bare card inside your own frame. `true` still means `left` |
 | `background` | transparent | Card background, any CSS colour |
 | `step` | entity's `target_temp_step`, else 0.5 °C / 1 °F | How far one ▼/▲ tap moves a setpoint |
 | `min`, `max` | entity's `min_temp`, `max_temp` | Range of the bar and the steppers. Narrows the thermostat's own range but never widens it, since the thermostat would reject values outside it |

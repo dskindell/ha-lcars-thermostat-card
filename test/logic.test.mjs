@@ -12,6 +12,7 @@ import {
   adjustSingle,
   decimalsForStep,
   filterOptions,
+  frameSide,
   percent,
   prettyName,
   setpointMode,
@@ -160,4 +161,13 @@ test('humidityLimits: humidity_min and humidity_max narrow the entity range', ()
   const a = { min_humidity: 30, max_humidity: 99 };
   assert.deepEqual(humidityLimits(a, { humidity_min: 40, humidity_max: 60 }), { step: 1, min: 40, max: 60 });
   assert.deepEqual(humidityLimits(a, { humidity_min: 10, humidity_max: 100 }), { step: 1, min: 30, max: 99 });
+});
+
+test('frameSide keeps true and unset as left and false as no frame', () => {
+  assert.equal(frameSide(undefined), 'left');
+  assert.equal(frameSide(true), 'left');
+  assert.equal(frameSide('left'), 'left');
+  assert.equal(frameSide('right'), 'right');
+  assert.equal(frameSide(false), null);
+  assert.equal(frameSide('none'), null);
 });

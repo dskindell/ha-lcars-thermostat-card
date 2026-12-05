@@ -241,6 +241,18 @@ test('frame: false drops the LCARS frame', () => {
   assert.ok(!$(bare, '.elbow'));
 });
 
+test('frame: right mirrors the frame; true and unset draw it on the left', () => {
+  const unset = mount({ entity: 'climate.test' }, fakeHass(DUAL));
+  const legacy = mount({ entity: 'climate.test', frame: true }, fakeHass(DUAL));
+  const right = mount({ entity: 'climate.test', frame: 'right' }, fakeHass(DUAL));
+  for (const el of [unset, legacy]) {
+    assert.ok($(el, '.card.framed.left .elbow'));
+    assert.ok(!$(el, '.card.right'));
+  }
+  assert.ok($(right, '.card.framed.right .elbow.top'));
+  assert.ok($(right, '.card.right .side'));
+});
+
 test('the card is listed for the card picker and has an editor', () => {
   assert.ok(window.customCards.some((c) => c.type === card));
   assert.ok(customElements.get('ha-lcars-thermostat-card-editor'));
