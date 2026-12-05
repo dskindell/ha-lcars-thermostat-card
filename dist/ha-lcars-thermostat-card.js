@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.3.1-beta.1';
+export const VERSION = '0.3.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
