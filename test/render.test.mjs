@@ -447,12 +447,13 @@ test('frame: right mirrors the frame; true and unset draw it on the left', () =>
   assert.ok($(right, '.card.right .side'));
 });
 
-test('a framed compact card asks for room for its frame', () => {
-  const rows = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getGridOptions().rows;
-  assert.equal(rows({}), 7);
-  assert.equal(rows({ layout: 'compact' }), 4);
-  assert.equal(rows({ layout: 'compact', frame: 'right' }), 4);
-  assert.equal(rows({ layout: 'compact', frame: false }), 3);
+test('a framed card reports more height for its frame in the masonry view', () => {
+  const size = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getCardSize();
+  assert.equal(size({}), 10);
+  assert.equal(size({ frame: false }), 9);
+  assert.equal(size({ layout: 'compact' }), 7);
+  assert.equal(size({ layout: 'compact', frame: 'right' }), 7);
+  assert.equal(size({ layout: 'compact', frame: false }), 5);
 });
 
 test('the card is listed for the card picker and has an editor', () => {
@@ -519,12 +520,18 @@ test('an unknown orientation draws the default layout', () => {
   assert.ok(!$(el, '.col, .upright'));
 });
 
-test('each orientation asks for its own size in a sections view', () => {
+test('in a sections view the card takes its content height, with a minimum width per orientation', () => {
   const grid = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getGridOptions();
-  assert.deepEqual(grid({ orientation: 'horizontal' }), { columns: 12, rows: 6, min_columns: 9, min_rows: 4 });
-  assert.deepEqual(grid({ orientation: 'vertical' }), { columns: 6, rows: 12, min_columns: 4, min_rows: 4 });
-  assert.equal(grid({ orientation: 'vertical', frame: false }).rows, 11);
-  assert.equal(grid({ orientation: 'horizontal', layout: 'compact' }).rows, 5);
+  assert.deepEqual(grid({}), { columns: 12, rows: 'auto', min_columns: 8 });
+  assert.deepEqual(grid({ orientation: 'horizontal' }), { columns: 12, rows: 'auto', min_columns: 9 });
+  assert.deepEqual(grid({ orientation: 'vertical', layout: 'compact', frame: false }), {
+    columns: 12,
+    rows: 'auto',
+    min_columns: 8,
+  });
+  const size = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getCardSize();
+  assert.equal(size({ orientation: 'vertical' }), 14);
+  assert.equal(size({ orientation: 'horizontal', layout: 'compact' }), 5);
 });
 
 test('the editor offers the orientation and keeps default out of the config', () => {

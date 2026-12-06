@@ -504,34 +504,33 @@ export class LcarsThermostatCard extends Base {
   }
 
   /**
-   * Rows the card asks for in a sections view, [framed, frameless], by
-   * orientation and layout. A row is taken as 56px plus an 8px gap; the
-   * horizontal and vertical counts come from the screenshots (a 1000px and a
-   * 320px card), less about 84px without the frame.
+   * Height for the masonry view, in its 50px units, [framed, frameless]. The
+   * card's height depends on its width (mode buttons and steppers wrap), so
+   * these are measured at 400px (800px for horizontal) with seven HVAC modes.
    */
-  _rows() {
+  getCardSize() {
     const compact = this._config?.layout === 'compact';
     const framed = frameSide(this._config?.frame) !== null;
-    const rows = {
-      default: compact ? [4, 3] : [7, 7],
-      horizontal: compact ? [5, 4] : [6, 5],
-      vertical: compact ? [8, 7] : [12, 11],
+    const size = {
+      default: compact ? [7, 5] : [10, 9],
+      horizontal: compact ? [5, 4] : [8, 5],
+      vertical: compact ? [8, 7] : [14, 12],
     }[orientationOf(this._config)];
-    return framed ? rows[0] : rows[1];
+    return framed ? size[0] : size[1];
   }
 
-  getCardSize() {
-    return this._rows();
-  }
-
+  /**
+   * In a sections view the card takes the height of its content (rows:
+   * 'auto'): a fixed row count is always wrong at some width and lets the
+   * card spill over the one below. The minimum widths keep the steppers and
+   * mode buttons from being cut off in a section of about 370px
+   * (8 columns is about 245px; the vertical layout fits down to 240px).
+   */
   getGridOptions() {
-    const compact = this._config?.layout === 'compact';
-    const orientation = orientationOf(this._config);
     return {
-      columns: orientation === 'vertical' ? 6 : 12,
-      rows: this._rows(),
-      min_columns: { default: 6, horizontal: 9, vertical: 4 }[orientation],
-      min_rows: compact ? 2 : 4,
+      columns: 12,
+      rows: 'auto',
+      min_columns: { default: 8, horizontal: 9, vertical: 8 }[orientationOf(this._config)],
     };
   }
 
@@ -1124,7 +1123,9 @@ const STYLE = `<style>
   letter-spacing: .02em;
   overflow: hidden;
 }
-.body { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.body { display:flex; flex-direction:column; gap:12px; min-width:0; container:body / inline-size; }
+/* A narrow card gives the readings two columns instead of four. */
+@container body (max-width: 300px) { .readout { grid-template-columns: max-content minmax(0,1fr); } }
 .framed .body { flex:1; padding:6px 8px 6px 0; }
 /*
  * The LCARS frame. Its sizes are variables so a layout can change them in
@@ -1201,9 +1202,13 @@ const STYLE = `<style>
 .tick::before { content:''; position:absolute; left:50%; top:-6px; width:1px; height:5px; background:var(--lbl); }
 .tick.start { transform:none; } .tick.start::before { left:0; }
 .tick.end { transform:translateX(-100%); } .tick.end::before { left:auto; right:0; }
-.steppers { display:grid; grid-template-columns:1fr 1fr; gap:12px 28px; }
-.steppers.single { grid-template-columns:1fr 1fr; }
-.steppers.single > .stepper { grid-column: 1; }
+/*
+ * Side by side, each half the width; a stepper that would be narrower than
+ * its ▼ value ▲ wraps onto its own line. A single stepper keeps to the left half.
+ */
+.steppers { display:flex; flex-wrap:wrap; gap:12px 28px; }
+.steppers > .stepper { flex:1 1 0; }
+.steppers.single > .stepper { flex:0 1 calc((100% - 28px) / 2); }
 .stepper { display:grid; grid-template-columns: minmax(30px,52px) auto minmax(30px,52px); grid-template-rows: auto 44px; align-items:center; column-gap:6px; row-gap:2px; }
 .slabel { grid-column: 1 / -1; color:var(--c); font-size:15px; text-align:center; line-height:1.1; }
 .arrow { height:44px; border:none; background:var(--c); color:var(--lcars-text-dark, #000); font:inherit; font-size:20px; cursor:pointer; padding:0; }
@@ -1241,7 +1246,17 @@ select { height:40px; border:none; border-radius:20px; background:var(--inactive
 .vertical.framed { --elbow-w:90px; }
 .vertical .hrow .title { font-size:20px; }
 .vertical .readout { grid-template-columns: max-content minmax(0,1fr); }
-.vertical .steppers, .vertical .steppers.single { grid-template-columns:1fr; align-content:center; }
+.vertical .steppers { flex-direction:column; justify-content:center; container:steppers / inline-size; }
+.vertical .steppers > .stepper { flex:none; }
+/* Too narrow for ▼ value ▲ in a row: stack them, ▲ on top. */
+@container steppers (max-width: 139px) {
+  .stepper { grid-template-columns:1fr; grid-template-rows:auto 36px auto 36px; grid-template-areas:'label' 'up' 'value' 'down'; }
+  .slabel { grid-area:label; }
+  .arrow { height:36px; }
+  .arrow.up { grid-area:up; border-radius:18px 18px 0 0; }
+  .sval { grid-area:value; padding:4px 0; }
+  .arrow.down { grid-area:down; border-radius:0 0 18px 18px; }
+}
 .upright { display:grid; grid-template-columns:auto minmax(0,1fr); gap:16px; min-height:260px; }
 .vertical .barwrap { --dir:0deg; display:grid; grid-template-columns:auto 34px auto; grid-template-areas:'ticks bar caps'; padding:8px 0; }
 .vertical .bar { grid-area:bar; height:auto; }
