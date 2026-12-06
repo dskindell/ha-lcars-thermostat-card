@@ -24,7 +24,7 @@ jobs:
           category: plugin
 
   lint:
-    name: Lint and format
+    name: Lint, format and types
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +35,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
+      - run: npm run typecheck
 
   test:
     name: Unit tests

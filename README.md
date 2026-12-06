@@ -155,15 +155,16 @@ npm test
 - `test/logic.test.mjs` covers the setpoint, scale and mode rules, which the card exports as plain functions.
 - `test/render.test.mjs` builds the card in a simulated browser ([happy-dom](https://github.com/capricorn86/happy-dom)) with fake thermostats, and checks what it draws and which Home Assistant actions its buttons call.
 
-Code style is checked with [ESLint](https://eslint.org) and [Prettier](https://prettier.io):
+Code style is checked with [ESLint](https://eslint.org) and [Prettier](https://prettier.io), and the card's types with [TypeScript](https://www.typescriptlang.org) (it reads the JavaScript and its JSDoc comments; nothing is compiled):
 
 ```sh
 npm run lint          # ESLint
 npm run format:check  # Prettier, without changing files
 npm run format        # Prettier, fixing files in place
+npm run typecheck     # TypeScript
 ```
 
-Every push and pull request runs the tests, the lint and format checks, and the Marketplace validation. The tests and the Marketplace validation must pass before a pull request can merge into `main`.
+Every push and pull request runs the tests, the lint, format and type checks, and the Marketplace validation. The tests and the Marketplace validation must pass before a pull request can merge into `main`.
 
 ### Screenshots
 

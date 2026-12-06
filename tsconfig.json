@@ -1,0 +1,16 @@
+{
+  // Type-check the card's JavaScript (npm run typecheck); nothing is compiled.
+  // Not strict: it catches misspelt properties, wrong arguments and wrong
+  // types without a type on every parameter.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"]
+  },
+  "files": ["dist/ha-lcars-thermostat-card.js"]
+}

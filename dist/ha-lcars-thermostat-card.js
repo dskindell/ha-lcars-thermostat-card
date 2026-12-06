@@ -8,6 +8,7 @@
  *
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
+// @ts-check
 
 export const VERSION = '0.4.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
@@ -348,7 +349,12 @@ function fire(node, type, detail) {
   node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
 }
 
-const Base = globalThis.HTMLElement ?? class {};
+/**
+ * The elements' base class. Outside a browser (the logic tests) there is no
+ * HTMLElement, so a plain class stands in; the type is always HTMLElement.
+ * @type {typeof HTMLElement}
+ */
+const Base = globalThis.HTMLElement ?? /** @type {any} */ (class {});
 
 /* ------------------------------------------------------------------------ */
 /* Readings                                                                 */
@@ -971,22 +977,24 @@ export class LcarsThermostatCard extends Base {
 
   _bind() {
     const root = this.shadowRoot;
-    root.querySelectorAll('[data-act="nudge"]').forEach((b) =>
+    /** The card's elements matching a selector, as HTML elements (with dataset and style). */
+    const all = (selector) => /** @type {HTMLElement[]} */ ([...root.querySelectorAll(selector)]);
+    all('[data-act="nudge"]').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this._nudge(b.dataset.which, Number(b.dataset.dir));
       }),
     );
-    root.querySelectorAll('button[data-act="mode"]').forEach((b) =>
+    all('button[data-act="mode"]').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this._setMode(b.dataset.group, b.dataset.value);
       }),
     );
-    root.querySelectorAll('select[data-act="mode"]').forEach((s) =>
+    all('select[data-act="mode"]').forEach((s) =>
       s.addEventListener('change', (e) => {
         e.stopPropagation();
-        this._setMode(s.dataset.group, s.value);
+        this._setMode(s.dataset.group, /** @type {HTMLSelectElement} */ (s).value);
       }),
     );
     root.querySelector('[data-act="bar"]')?.addEventListener('click', (e) => this._barTap(e));
@@ -995,7 +1003,7 @@ export class LcarsThermostatCard extends Base {
     // Measure again once web fonts have loaded: before that the names are
     // drawn in a fallback font of a different width.
     const fit = () =>
-      root.querySelectorAll('.pills').forEach((row) => {
+      all('.pills').forEach((row) => {
         const spans = [...row.querySelectorAll('.pill > span')];
         if (!spans.length) return;
         const widest = Math.max(...spans.map((sp) => sp.scrollWidth));
@@ -1003,7 +1011,7 @@ export class LcarsThermostatCard extends Base {
       });
     requestAnimationFrame(fit);
     document.fonts?.ready.then(() => requestAnimationFrame(fit));
-    root.querySelectorAll('[data-act="view"]').forEach((b) =>
+    all('[data-act="view"]').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this._chosenView = b.dataset.view;
@@ -1017,11 +1025,9 @@ export class LcarsThermostatCard extends Base {
       e.stopPropagation();
       this._hass.callService('homeassistant', 'toggle', { entity_id: this._config.toggle.entity });
     });
-    root
-      .querySelectorAll('[data-entity]')
-      .forEach((el) =>
-        el.addEventListener('click', () => fire(this, 'hass-more-info', { entityId: el.dataset.entity })),
-      );
+    all('[data-entity]').forEach((el) =>
+      el.addEventListener('click', () => fire(this, 'hass-more-info', { entityId: el.dataset.entity })),
+    );
   }
 }
 
@@ -1257,7 +1263,8 @@ export class LcarsThermostatCardEditor extends Base {
   _render() {
     if (!this._hass || !this._config) return;
     if (!this._form) {
-      this._form = document.createElement('ha-form');
+      // Home Assistant's form element; its properties are not in the DOM types.
+      this._form = /** @type {any} */ (document.createElement('ha-form'));
       this._form.computeLabel = (s) =>
         ({
           entity: 'Entity',
@@ -1275,7 +1282,7 @@ export class LcarsThermostatCardEditor extends Base {
           debounce: 'Send delay',
           ...Object.fromEntries(MODE_ROWS.map((r) => [r.key, r.editorLabel])),
         })[s.name] ?? s.name;
-      this._form.addEventListener('value-changed', (ev) => {
+      this._form.addEventListener('value-changed', (/** @type {CustomEvent} */ ev) => {
         const cfg = { ...ev.detail.value };
         if (cfg.frame === 'none') cfg.frame = false;
         for (const k of Object.keys(cfg)) {
@@ -1299,9 +1306,11 @@ export class LcarsThermostatCardEditor extends Base {
 if (globalThis.customElements) {
   if (!customElements.get(CARD_TAG)) customElements.define(CARD_TAG, LcarsThermostatCard);
   if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, LcarsThermostatCardEditor);
-  window.customCards = window.customCards || [];
-  if (!window.customCards.some((c) => c.type === CARD_TAG)) {
-    window.customCards.push({
+  // Home Assistant's card picker reads window.customCards.
+  const w = /** @type {any} */ (window);
+  w.customCards = w.customCards || [];
+  if (!w.customCards.some((c) => c.type === CARD_TAG)) {
+    w.customCards.push({
       type: CARD_TAG,
       name: 'LCARS Thermostat',
       description:
