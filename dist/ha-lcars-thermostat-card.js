@@ -250,6 +250,16 @@ export function frameSide(frame) {
   return frame === 'right' ? 'right' : 'left';
 }
 
+/**
+ * The card's orientation: 'horizontal' (readings and controls beside the
+ * modes), 'vertical' (narrow, with an upright bar) or 'default' (one column).
+ * Anything else, or nothing, means 'default'.
+ */
+export function orientationOf(config) {
+  const o = config?.orientation;
+  return o === 'horizontal' || o === 'vertical' ? o : 'default';
+}
+
 /*
  * Positions on the bar are given as CSS variables, in % of the scale: --p
  * for a point (tick, edge, label, NOW marker) and --a to --b for the band.
@@ -493,10 +503,21 @@ export class LcarsThermostatCard extends Base {
     return this._hass;
   }
 
-  /** Rows the card needs: a framed compact card (about 200px) needs a 4th. */
+  /**
+   * Rows the card asks for in a sections view, [framed, frameless], by
+   * orientation and layout. A row is taken as 56px plus an 8px gap; the
+   * horizontal and vertical counts come from the screenshots (a 1000px and a
+   * 320px card), less about 84px without the frame.
+   */
   _rows() {
-    if (this._config?.layout !== 'compact') return 7;
-    return frameSide(this._config.frame) ? 4 : 3;
+    const compact = this._config?.layout === 'compact';
+    const framed = frameSide(this._config?.frame) !== null;
+    const rows = {
+      default: compact ? [4, 3] : [7, 7],
+      horizontal: compact ? [5, 4] : [6, 5],
+      vertical: compact ? [8, 7] : [12, 11],
+    }[orientationOf(this._config)];
+    return framed ? rows[0] : rows[1];
   }
 
   getCardSize() {
@@ -505,7 +526,13 @@ export class LcarsThermostatCard extends Base {
 
   getGridOptions() {
     const compact = this._config?.layout === 'compact';
-    return { columns: 12, rows: this._rows(), min_columns: 6, min_rows: compact ? 2 : 4 };
+    const orientation = orientationOf(this._config);
+    return {
+      columns: orientation === 'vertical' ? 6 : 12,
+      rows: this._rows(),
+      min_columns: { default: 6, horizontal: 9, vertical: 4 }[orientation],
+      min_rows: compact ? 2 : 4,
+    };
   }
 
   connectedCallback() {
@@ -652,7 +679,12 @@ export class LcarsThermostatCard extends Base {
   _barTap(ev) {
     if (this._config.bar_tap === false) return;
     const rect = ev.currentTarget.getBoundingClientRect();
-    const frac = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+    // How far along the scale the tap was: left to right, or bottom to top on an upright bar.
+    const along =
+      orientationOf(this._config) === 'vertical'
+        ? (rect.bottom - ev.clientY) / rect.height
+        : (ev.clientX - rect.left) / rect.width;
+    const frac = clamp(along, 0, 1);
     if (this._view() === 'humidity') {
       const hl = humidityLimits(this._stateObj.attributes, this._config);
       this._queue({ humidity: adjustSingle(hl.min + frac * (hl.max - hl.min), hl) });
@@ -750,7 +782,8 @@ export class LcarsThermostatCard extends Base {
       : this._arrange(this._regions(stateObj));
     const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${cssValue(c.background)};` : ''}`;
     const side = frameSide(c.frame);
-    const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''}`;
+    const orientation = orientationOf(c);
+    const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''} ${orientation === 'default' ? '' : orientation}`;
     const body = `<div class="body">${content}</div>`;
     const inner = !side
       ? body
@@ -790,9 +823,36 @@ export class LcarsThermostatCard extends Base {
     };
   }
 
-  /** Place the regions in the card body: the default layout is one column. */
+  /**
+   * Place the regions in the card body, by orientation:
+   * - default: one column
+   * - horizontal: two columns, readings and controls beside the modes and sensors
+   * - vertical: one column, with the bar upright beside the steppers
+   */
   _arrange(r) {
-    return [r.faults, r.readout, r.viewToggle, r.bar, r.setpoints, r.modes, r.sensors].join('');
+    switch (orientationOf(this._config)) {
+      case 'horizontal':
+        return [
+          [r.faults, r.readout, r.viewToggle, r.bar, r.setpoints],
+          [r.modes, r.sensors],
+        ]
+          .map((col) => col.join(''))
+          .filter(Boolean)
+          .map((col) => `<div class="col">${col}</div>`)
+          .join('');
+      case 'vertical': {
+        const controls = r.bar ? `<div class="upright">${r.bar}${r.setpoints}</div>` : r.setpoints;
+        return [r.faults, r.readout, r.viewToggle, controls, r.modes, r.sensors].join('');
+      }
+      default:
+        return [r.faults, r.readout, r.viewToggle, r.bar, r.setpoints, r.modes, r.sensors].join('');
+    }
+  }
+
+  /** Most labels the bar's scale may have. */
+  _tickBudget() {
+    if (this._config.layout === 'compact') return 6;
+    return orientationOf(this._config) === 'vertical' ? 8 : 12;
   }
 
   _renderHeader(name, actionColor, active) {
@@ -851,7 +911,7 @@ export class LcarsThermostatCard extends Base {
     const sp = this._setpoints();
     const { min, max } = this._limits();
     const c = this._config;
-    const tickList = ticks(min, max, c.layout === 'compact' ? 6 : 12);
+    const tickList = ticks(min, max, this._tickBudget());
     const tickHtml = tickList
       .map((t) => tickHtmlFor(percent(t, min, max), formatNumber(t, decimalsForStep(t))))
       .join('');
@@ -881,7 +941,7 @@ export class LcarsThermostatCard extends Base {
   _barShell(caps, fill, now, tickHtml, min, max) {
     return `<div class="barwrap">
       <div class="caps">${caps}</div>
-      <div class="bar" data-act="bar" role="slider" aria-valuemin="${min}" aria-valuemax="${max}">
+      <div class="bar" data-act="bar" role="slider" aria-valuemin="${min}" aria-valuemax="${max}" aria-orientation="${orientationOf(this._config) === 'vertical' ? 'vertical' : 'horizontal'}">
         <div class="trackbg"></div>${fill}${now}
       </div>
       <div class="ticks">${tickHtml}</div>
@@ -903,7 +963,7 @@ export class LcarsThermostatCard extends Base {
     const { min, max } = humidityLimits(a, c);
     const target = Number(this._pending?.humidity ?? a.humidity);
     const col = colorFor('humidity', c);
-    const tickHtml = ticks(min, max, c.layout === 'compact' ? 6 : 12)
+    const tickHtml = ticks(min, max, this._tickBudget())
       .map((t) => tickHtmlFor(percent(t, min, max), `${formatNumber(t, 0)}%`))
       .join('');
     const { fill, caps } = singleFillHtml(percent(target, min, max), col, this._label('target'));
@@ -1171,6 +1231,37 @@ select { height:40px; border:none; border-radius:20px; background:var(--inactive
 .fault.on { background:${COLORS.fault}; animation: pulse 1.2s ease-in-out infinite; }
 .compact .sval { font-size:28px; }
 .compact .arrow { height:38px; }
+
+/* Horizontal: two columns. A narrow column gives the readings two columns instead of four. */
+.horizontal .body { flex-direction:row; align-items:flex-start; gap:12px 24px; }
+.horizontal .col { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:12px; container-type:inline-size; }
+@container (max-width: 380px) { .readout { grid-template-columns: max-content minmax(0,1fr); } }
+
+/* Vertical: narrow, the readings in one column, the bar upright beside the steppers. */
+.vertical.framed { --elbow-w:90px; }
+.vertical .hrow .title { font-size:20px; }
+.vertical .readout { grid-template-columns: max-content minmax(0,1fr); }
+.vertical .steppers, .vertical .steppers.single { grid-template-columns:1fr; align-content:center; }
+.upright { display:grid; grid-template-columns:auto minmax(0,1fr); gap:16px; min-height:260px; }
+.vertical .barwrap { --dir:0deg; display:grid; grid-template-columns:auto 34px auto; grid-template-areas:'ticks bar caps'; padding:8px 0; }
+.vertical .bar { grid-area:bar; height:auto; }
+.vertical .trackbg { border-radius:17px; }
+.vertical .ticks { grid-area:ticks; width:28px; height:auto; margin:0 6px 0 0; }
+.vertical .caps { grid-area:caps; width:44px; height:auto; margin-left:6px; }
+.vertical .band { top:auto; left:0; right:0; width:auto; bottom:calc(var(--a) * 1%); height:calc((var(--b) - var(--a)) * 1%); }
+.vertical .edge { left:-4px; right:-4px; top:auto; width:auto; height:6px; margin:0 0 -3px; bottom:calc(var(--p) * 1%); }
+.vertical .now { left:-2px; right:-2px; top:auto; bottom:calc(var(--p) * 1%); height:3px; transform:translateY(50%); flex-direction:row; }
+.vertical .now i { width:auto; height:3px; }
+.vertical .now span { left:50%; top:auto; bottom:6px; transform:translateX(-50%); }
+.vertical .cap { left:0; bottom:calc(var(--p) * 1%); transform:translateY(50%); padding:0; }
+.vertical .cap.lo { transform:translateY(100%); padding:0; }
+.vertical .cap.hi { transform:none; padding:0; }
+.vertical .tick { left:auto; right:0; bottom:calc(var(--p) * 1%); transform:translateY(50%); padding-right:6px; }
+.vertical .tick::before { left:auto; right:0; top:50%; width:4px; height:1px; }
+.vertical .tick.start { transform:none; }
+.vertical .tick.start::before { top:auto; bottom:0; }
+.vertical .tick.end { transform:translateY(100%); }
+.vertical .tick.end::before { left:auto; top:0; }
 </style>`;
 
 /* ------------------------------------------------------------------------ */
@@ -1222,6 +1313,19 @@ export class LcarsThermostatCardEditor extends Base {
                   { value: 'left', label: 'Left' },
                   { value: 'right', label: 'Right' },
                   { value: 'none', label: 'None' },
+                ],
+              },
+            },
+          },
+          {
+            name: 'orientation',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: 'default', label: 'Default' },
+                  { value: 'horizontal', label: 'Horizontal' },
+                  { value: 'vertical', label: 'Vertical' },
                 ],
               },
             },
@@ -1290,6 +1394,7 @@ export class LcarsThermostatCardEditor extends Base {
           name: 'Name',
           layout: 'Layout',
           frame: 'LCARS frame',
+          orientation: 'Orientation',
           step: 'Step',
           decimals: 'Decimals',
           min: 'Minimum',
@@ -1304,6 +1409,7 @@ export class LcarsThermostatCardEditor extends Base {
       this._form.addEventListener('value-changed', (/** @type {CustomEvent} */ ev) => {
         const cfg = { ...ev.detail.value };
         if (cfg.frame === 'none') cfg.frame = false;
+        if (cfg.orientation === 'default') delete cfg.orientation;
         for (const k of Object.keys(cfg)) {
           if (cfg[k] === '' || cfg[k] === undefined || (Array.isArray(cfg[k]) && cfg[k].length === 0)) delete cfg[k];
         }
@@ -1313,7 +1419,12 @@ export class LcarsThermostatCardEditor extends Base {
       this.appendChild(this._form);
     }
     this._form.hass = this._hass;
-    this._form.data = { layout: 'full', ...this._config, frame: frameSide(this._config.frame) ?? 'none' };
+    this._form.data = {
+      layout: 'full',
+      ...this._config,
+      frame: frameSide(this._config.frame) ?? 'none',
+      orientation: orientationOf(this._config),
+    };
     this._form.schema = this._schema();
   }
 }

@@ -57,6 +57,8 @@ const THERMOSTAT = {
  */
 const SHOTS = [
   { file: 'layout-default.png', theme: 'LCARS Picard II', config: {} },
+  { file: 'layout-horizontal.png', theme: 'LCARS Nemesis Blue', config: { orientation: 'horizontal' }, width: 1000 },
+  { file: 'layout-vertical.png', theme: 'LCARS Lower Decks I', config: { orientation: 'vertical' }, width: 320 },
   { file: 'layout-compact.png', theme: 'LCARS TNG', config: { layout: 'compact' } },
   { file: 'layout-frame-right.png', theme: 'LCARS Kronos', config: { frame: 'right' } },
   { file: 'layout-frameless.png', theme: 'LCARS Classic', config: { frame: false } },
@@ -74,6 +76,42 @@ const CHECK_SHOTS = [
     attributes: { hvac_action: 'heating', target_temp_low: null, target_temp_high: null, temperature: 68 },
   },
   { file: 'check-compact-frameless.png', theme: 'LCARS Default', config: { layout: 'compact', frame: false } },
+  {
+    file: 'check-vertical-dry.png',
+    theme: 'LCARS Default',
+    config: { orientation: 'vertical', frame: 'right' },
+    state: 'dry',
+    attributes: { humidity: 45 },
+    width: 320,
+  },
+  {
+    file: 'check-vertical-single.png',
+    theme: 'LCARS Default',
+    config: { orientation: 'vertical' },
+    state: 'heat',
+    attributes: { hvac_action: 'heating', target_temp_low: null, target_temp_high: null, temperature: 68 },
+    width: 320,
+  },
+  {
+    file: 'check-vertical-compact.png',
+    theme: 'LCARS Default',
+    config: { orientation: 'vertical', layout: 'compact' },
+    width: 320,
+  },
+  {
+    file: 'check-horizontal-compact.png',
+    theme: 'LCARS Default',
+    config: { orientation: 'horizontal', layout: 'compact' },
+    width: 1000,
+  },
+  {
+    file: 'check-horizontal-narrow.png',
+    theme: 'LCARS Default',
+    config: { orientation: 'horizontal' },
+    state: 'auto',
+    attributes: { humidity: 45 },
+    width: 620,
+  },
 ];
 
 /* --- HA-LCARS themes ------------------------------------------------------- */

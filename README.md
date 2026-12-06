@@ -12,6 +12,7 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 - **Readings**: room temperature, humidity, what the system is doing (heating, cooling, idle), mode, preset, fan. A status lamp pulses while it heats or cools.
 - **Extra sensor rows**, **fault lamps** (window open, filter, low battery) and a **header toggle** for a related switch.
 - **Follows your theme.** Colours come from the [HA-LCARS](https://github.com/th3jesta/ha-lcars) variables (`--lcars-*`) and work without it too. Every colour can be overridden.
+- **Three orientations**: the default single column, a **horizontal** card for wide spaces, and a narrow **vertical** card with an upright bar.
 - **Visual editor**, a compact layout, and a frameless mode for placing it inside your own LCARS frame (for example an LCARdS layout).
 
 ## Screenshots
@@ -21,6 +22,14 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 Each layout below is shown in a different [HA-LCARS](https://github.com/th3jesta/ha-lcars) theme. The card takes its colours from whichever theme you use.
 
 **Default** (theme **LCARS Picard II**, shown at the top): readings, the comfort-band bar, setpoints and modes in one column.
+
+**Horizontal** (`orientation: horizontal`, theme **LCARS Nemesis Blue**): readings, the bar and setpoints beside the mode buttons, for a wide space such as a panel view or a full-width card. In a narrow column the readings switch to two columns.
+
+![Horizontal orientation in the LCARS Nemesis Blue theme](docs/layout-horizontal.png)
+
+**Vertical** (`orientation: vertical`, theme **LCARS Lower Decks I**): a narrow card, with the bar upright beside the setpoints. Tap the bar to move the nearest setpoint there, as on the horizontal bar.
+
+![Vertical orientation in the LCARS Lower Decks I theme](docs/layout-vertical.png)
 
 **Compact** (`layout: compact`, theme **LCARS TNG**): setpoints and mode buttons only.
 
@@ -102,6 +111,7 @@ toggle:
 | `entity` | required | A `climate` entity |
 | `name` | entity name | Title in the header |
 | `layout` | `full` | `full` or `compact` (compact hides the readings, the bar and the sensors) |
+| `orientation` | `default` | `default` (one column), `horizontal` (readings and controls beside the modes, for wide spaces) or `vertical` (narrow, with an upright bar). Works with `layout` and `frame` |
 | `frame` | `left` | Which side the LCARS frame (side bar and elbows) sits on: `left` or `right`. `false` for a bare card inside your own frame. `true` still means `left` |
 | `background` | transparent | Card background, any CSS colour |
 | `step` | entity's `target_temp_step`, else 0.5 °C / 1 °F | How far one ▼/▲ tap moves a setpoint |
@@ -175,6 +185,17 @@ npm i --no-save playwright
 npx playwright install chromium
 node scripts/screenshots.mjs
 ```
+
+To check that a change moves no pixels, take the screenshots with `--check` (which adds more states) before and after it, into two folders, and compare the files:
+
+```sh
+git show HEAD:dist/ha-lcars-thermostat-card.js > /tmp/card-before.js
+node scripts/screenshots.mjs --check --card /tmp/card-before.js --out /tmp/before
+node scripts/screenshots.mjs --check --out /tmp/after
+cmp /tmp/before/layout-default.png /tmp/after/layout-default.png
+```
+
+`npm install` (or `npm ci`) removes a `--no-save` install, so install Playwright again afterwards.
 
 ### Releasing
 

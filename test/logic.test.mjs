@@ -15,6 +15,7 @@ import {
   decimalsForStep,
   filterOptions,
   frameSide,
+  orientationOf,
   percent,
   prettyName,
   setpointMode,
@@ -206,4 +207,13 @@ test('cssValue keeps colours and removes what could end the value or attribute',
   assert.equal(cssValue('red" onclick="x'), 'red onclick=x');
   assert.equal(cssValue('</style><b>'), '/styleb');
   assert.equal(cssValue(undefined), '');
+});
+
+test('orientationOf: horizontal and vertical, anything else is default', () => {
+  assert.equal(orientationOf({ orientation: 'horizontal' }), 'horizontal');
+  assert.equal(orientationOf({ orientation: 'vertical' }), 'vertical');
+  assert.equal(orientationOf({ orientation: 'default' }), 'default');
+  assert.equal(orientationOf({ orientation: 'sideways' }), 'default');
+  assert.equal(orientationOf({}), 'default');
+  assert.equal(orientationOf(undefined), 'default');
 });

@@ -459,3 +459,84 @@ test('the card is listed for the card picker and has an editor', () => {
   assert.ok(window.customCards.some((c) => c.type === card));
   assert.ok(customElements.get('ha-lcars-thermostat-card-editor'));
 });
+
+/** The class names of the elements in each of the body's columns. */
+const columns = (el) => $$(el, '.body > .col').map((col) => [...col.children].map((n) => n.className.split(' ')[0]));
+
+test('horizontal: readings and controls in one column, modes in the other', () => {
+  const el = mount({ entity: 'climate.test', orientation: 'horizontal' }, fakeHass(DUAL));
+  assert.ok($(el, '.card.horizontal'));
+  assert.deepEqual(columns(el), [
+    ['readout', 'barwrap', 'steppers'],
+    ['group', 'group', 'group'],
+  ]);
+});
+
+test('horizontal compact: steppers beside the modes', () => {
+  const el = mount({ entity: 'climate.test', orientation: 'horizontal', layout: 'compact' }, fakeHass(DUAL));
+  assert.deepEqual(columns(el), [['steppers'], ['group', 'group', 'group']]);
+});
+
+test('horizontal with no modes shown keeps a single column', () => {
+  const el = mount(
+    { entity: 'climate.test', orientation: 'horizontal', hvac_modes: false, preset_modes: false, fan_modes: false },
+    fakeHass(DUAL),
+  );
+  assert.deepEqual(columns(el), [['readout', 'barwrap', 'steppers']]);
+});
+
+test('vertical: the bar stands upright beside the steppers', () => {
+  const el = mount({ entity: 'climate.test', orientation: 'vertical' }, fakeHass(DUAL));
+  assert.ok($(el, '.card.vertical'));
+  const upright = $(el, '.body > .upright');
+  assert.deepEqual(
+    [...upright.children].map((n) => n.className),
+    ['barwrap', 'steppers'],
+  );
+  assert.equal($(el, '.bar').getAttribute('aria-orientation'), 'vertical');
+  assert.ok($$(el, '.tick').length <= 8, 'at most 8 scale labels');
+});
+
+test('vertical compact: no bar, so the steppers stand alone', () => {
+  const el = mount({ entity: 'climate.test', orientation: 'vertical', layout: 'compact' }, fakeHass(DUAL));
+  assert.ok(!$(el, '.upright'));
+  assert.ok($(el, '.body > .steppers'));
+});
+
+test('vertical: tapping the bar reads the scale from bottom to top', async () => {
+  const hass = fakeHass(SINGLE); // 45..95
+  const el = mount({ entity: 'climate.furnace', orientation: 'vertical' }, hass);
+  const bar = $(el, '[data-act="bar"]');
+  bar.getBoundingClientRect = () => ({ left: 0, top: 0, width: 34, height: 200, right: 34, bottom: 200 });
+  bar.dispatchEvent(new MouseEvent('click', { clientX: 17, clientY: 40, bubbles: true })); // 80% of the way up
+  await tick();
+  assert.equal(hass.calls[0].data.temperature, 85);
+});
+
+test('an unknown orientation draws the default layout', () => {
+  const el = mount({ entity: 'climate.test', orientation: 'sideways' }, fakeHass(DUAL));
+  assert.ok(!$(el, '.card.horizontal, .card.vertical'));
+  assert.ok(!$(el, '.col, .upright'));
+});
+
+test('each orientation asks for its own size in a sections view', () => {
+  const grid = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getGridOptions();
+  assert.deepEqual(grid({ orientation: 'horizontal' }), { columns: 12, rows: 6, min_columns: 9, min_rows: 4 });
+  assert.deepEqual(grid({ orientation: 'vertical' }), { columns: 6, rows: 12, min_columns: 4, min_rows: 4 });
+  assert.equal(grid({ orientation: 'vertical', frame: false }).rows, 11);
+  assert.equal(grid({ orientation: 'horizontal', layout: 'compact' }).rows, 5);
+});
+
+test('the editor offers the orientation and keeps default out of the config', () => {
+  const editor = document.createElement('ha-lcars-thermostat-card-editor');
+  editor.hass = fakeHass(DUAL);
+  editor.setConfig({ entity: 'climate.test', orientation: 'vertical' });
+  const form = editor.querySelector('ha-form');
+  const layoutRow = form.schema.find((s) => s.type === 'grid' && s.schema.some((f) => f.name === 'orientation'));
+  assert.ok(layoutRow, 'orientation is in the layout row');
+  assert.equal(form.data.orientation, 'vertical');
+  let sent;
+  editor.addEventListener('config-changed', (e) => (sent = e.detail.config));
+  form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...form.data, orientation: 'default' } } }));
+  assert.ok(!('orientation' in sent), 'default is not written');
+});
