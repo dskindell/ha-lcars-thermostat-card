@@ -1006,42 +1006,59 @@ const STYLE = `<style>
 }
 .body { display:flex; flex-direction:column; gap:12px; min-width:0; }
 .framed .body { flex:1; padding:6px 8px 6px 0; }
-.head { position:relative; display:flex; gap:6px; height:44px; }
-.elbow { flex:0 0 150px; background:var(--frame); }
+/*
+ * The LCARS frame. Its sizes are variables so a layout can change them in
+ * one place. --x is the side the frame sits on and --away the side of each
+ * elbow's inner curve; .right swaps both.
+ */
+.framed {
+  --elbow-w:150px;   /* width of the top and bottom elbows */
+  --side-w:24px;     /* width of the side bar */
+  --head-h:44px;     /* height of the header: top elbow and title row */
+  --head-bar:12px;   /* thickness of the bar along the top */
+  --foot-h:28px;     /* height of the footer: the bottom elbow */
+  --foot-bar:10px;   /* thickness of the bar along the bottom */
+  --frame-gap:6px;   /* gap between an elbow and its bar */
+  --outer-top:32px;  --inner-top:18px;    /* top elbow radii */
+  --outer-bottom:24px; --inner-bottom:14px; /* bottom elbow radii */
+  --x:left; --away:100%;
+}
+.framed.right { --x:right; --away:0%; }
+.head { position:relative; display:flex; gap:var(--frame-gap); height:var(--head-h); }
+.elbow { flex:0 0 var(--elbow-w); background:var(--frame); }
 .elbow.top {
-  border-top-left-radius:32px;
-  -webkit-mask: linear-gradient(#000 0 0) left top / 100% 12px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 100%, transparent 17px, #000 18px) left 24px top 12px / 18px 18px no-repeat;
-          mask: linear-gradient(#000 0 0) left top / 100% 12px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 100%, transparent 17px, #000 18px) left 24px top 12px / 18px 18px no-repeat;
+  border-top-left-radius:var(--outer-top);
+  --mask: linear-gradient(#000 0 0) var(--x) top / 100% var(--head-bar) no-repeat,
+    linear-gradient(#000 0 0) var(--x) top / var(--side-w) 100% no-repeat,
+    radial-gradient(circle at var(--away) 100%, transparent calc(var(--inner-top) - 1px), #000 var(--inner-top))
+      var(--x) var(--side-w) top var(--head-bar) / var(--inner-top) var(--inner-top) no-repeat;
+  -webkit-mask:var(--mask); mask:var(--mask);
 }
 .elbow.bottom {
-  border-bottom-left-radius:24px;
-  -webkit-mask: linear-gradient(#000 0 0) left bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 0%, transparent 13px, #000 14px) left 24px bottom 10px / 14px 14px no-repeat;
-          mask: linear-gradient(#000 0 0) left bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) left top / 24px 100% no-repeat, radial-gradient(circle at 100% 0%, transparent 13px, #000 14px) left 24px bottom 10px / 14px 14px no-repeat;
+  border-bottom-left-radius:var(--outer-bottom);
+  --mask: linear-gradient(#000 0 0) var(--x) bottom / 100% var(--foot-bar) no-repeat,
+    linear-gradient(#000 0 0) var(--x) top / var(--side-w) 100% no-repeat,
+    radial-gradient(circle at var(--away) 0%, transparent calc(var(--inner-bottom) - 1px), #000 var(--inner-bottom))
+      var(--x) var(--side-w) bottom var(--foot-bar) / var(--inner-bottom) var(--inner-bottom) no-repeat;
+  -webkit-mask:var(--mask); mask:var(--mask);
 }
 .right .head, .right .mid, .right .foot { flex-direction:row-reverse; }
-.right .elbow.top {
-  border-top-left-radius:0; border-top-right-radius:32px;
-  -webkit-mask: linear-gradient(#000 0 0) right top / 100% 12px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 100%, transparent 17px, #000 18px) right 24px top 12px / 18px 18px no-repeat;
-          mask: linear-gradient(#000 0 0) right top / 100% 12px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 100%, transparent 17px, #000 18px) right 24px top 12px / 18px 18px no-repeat;
-}
-.right .elbow.bottom {
-  border-bottom-left-radius:0; border-bottom-right-radius:24px;
-  -webkit-mask: linear-gradient(#000 0 0) right bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 0%, transparent 13px, #000 14px) right 24px bottom 10px / 14px 14px no-repeat;
-          mask: linear-gradient(#000 0 0) right bottom / 100% 10px no-repeat, linear-gradient(#000 0 0) right top / 24px 100% no-repeat, radial-gradient(circle at 0% 0%, transparent 13px, #000 14px) right 24px bottom 10px / 14px 14px no-repeat;
-}
-.right .hrow { left:8px; right:160px; flex-direction:row-reverse; }
+.right .elbow.top { border-top-left-radius:0; border-top-right-radius:var(--outer-top); }
+.right .elbow.bottom { border-bottom-left-radius:0; border-bottom-right-radius:var(--outer-bottom); }
+/* The title row starts just past the top elbow. */
+.right .hrow { left:8px; right:calc(var(--elbow-w) + 10px); flex-direction:row-reverse; }
 .right.framed .body { padding:6px 0 6px 8px; }
-.hbar { flex:1; height:12px; background:var(--frame); }
-.hrow { position:absolute; left:160px; right:8px; bottom:0; display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
+.hbar { flex:1; height:var(--head-bar); background:var(--frame); }
+.hrow { position:absolute; left:calc(var(--elbow-w) + 10px); right:8px; bottom:0; display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
 .hrow .title { font-size:24px; line-height:1; color:var(--frame); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lamp { width:28px; height:14px; border-radius:7px; margin-bottom:4px; flex:0 0 auto; }
 .lamp.pulse { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
 @media (prefers-reduced-motion: reduce) { .lamp.pulse { animation:none; } }
 .mid { display:flex; gap:10px; }
-.side { flex:0 0 24px; background:var(--frame); }
-.foot { display:flex; gap:6px; height:28px; }
-.fbar { flex:1; height:10px; align-self:flex-end; background:var(--frame); }
+.side { flex:0 0 var(--side-w); background:var(--frame); }
+.foot { display:flex; gap:var(--frame-gap); height:var(--foot-h); }
+.fbar { flex:1; height:var(--foot-bar); align-self:flex-end; background:var(--frame); }
 .warn { color:${COLORS.fault}; font-size:20px; padding:12px 0; }
 .readout { display:grid; grid-template-columns: max-content minmax(0,1fr) max-content minmax(0,1fr); gap:2px 14px; font-size:18px; align-items:baseline; }
 .readout .rk { color:var(--lbl); }
