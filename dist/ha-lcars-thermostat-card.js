@@ -250,10 +250,29 @@ export function frameSide(frame) {
   return frame === 'right' ? 'right' : 'left';
 }
 
+/*
+ * Positions on the bar are given as CSS variables, in % of the scale: --p
+ * for a point (tick, edge, label, NOW marker) and --a to --b for the band.
+ * The stylesheet turns them into left/width, or bottom/height on an upright
+ * bar, so the same markup draws either.
+ */
+
 /** One tick on the bar's scale; labels at the ends are kept inside the card. */
 function tickHtmlFor(pos, text) {
   const edge = pos < 3 ? ' start' : pos > 97 ? ' end' : '';
-  return `<div class="tick${edge}" style="left:${pos}%"><span>${esc(text)}</span></div>`;
+  return `<div class="tick${edge}" style="--p:${pos}"><span>${esc(text)}</span></div>`;
+}
+
+/** The bar's fill up to a single target, with its edge and label. */
+function singleFillHtml(pos, color, label) {
+  return {
+    fill: `<div class="band" style="--a:0;--b:${pos};background:${color};opacity:.55"></div><div class="edge" style="--p:${pos};background:${color}"></div>`,
+    caps: `<div class="cap" style="--p:${pos};color:${color}">${esc(label)}</div>`,
+  };
+}
+
+function nowHtml(pos, label) {
+  return `<div class="now" style="--p:${pos}"><i></i><span>${esc(label)}</span></div>`;
 }
 
 /** Options to show for a mode group: entity list, filtered and ordered by config. */
@@ -747,21 +766,25 @@ export class LcarsThermostatCard extends Base {
    * hidden or when there is nothing to show:
    * - faults: the fault lamps
    * - readout: the readings
-   * - controls: the bar and its TEMP / HUMIDITY switch, then the steppers
+   * - viewToggle: the TEMP / HUMIDITY switch, shown with the bar
+   * - bar: the temperature or humidity bar
+   * - setpoints: the steppers
    * - modes: the rows of mode buttons
    * - sensors: the extra sensor rows
    */
   _regions(stateObj) {
     const a = stateObj.attributes;
     const humidityView = this._view() === 'humidity' && this._show('humidity');
-    const controls = [];
-    if (this._show('bar')) controls.push(humidityView ? this._renderHumidityBar(a) : this._renderBar(a));
-    if (humidityView) controls.push(this._renderHumidity(a));
-    else if (this._show('setpoints')) controls.push(this._renderSteppers());
+    const bar = this._show('bar');
+    let setpoints = '';
+    if (humidityView) setpoints = this._renderHumidity(a);
+    else if (this._show('setpoints')) setpoints = this._renderSteppers();
     return {
       faults: this._show('faults') ? this._renderFaults() : '',
       readout: this._show('readout') ? this._renderReadout(stateObj) : '',
-      controls: controls.join(''),
+      viewToggle: bar ? this._renderViewToggle() : '',
+      bar: bar ? (humidityView ? this._renderHumidityBar(a) : this._renderBar(a)) : '',
+      setpoints,
       modes: MODE_ROWS.map((row) => (this._show(row.key) ? this._renderGroup(row, stateObj) : '')).join(''),
       sensors: this._show('sensors') ? this._renderSensors() : '',
     };
@@ -769,7 +792,7 @@ export class LcarsThermostatCard extends Base {
 
   /** Place the regions in the card body: the default layout is one column. */
   _arrange(r) {
-    return [r.faults, r.readout, r.controls, r.modes, r.sensors].join('');
+    return [r.faults, r.readout, r.viewToggle, r.bar, r.setpoints, r.modes, r.sensors].join('');
   }
 
   _renderHeader(name, actionColor, active) {
@@ -837,27 +860,26 @@ export class LcarsThermostatCard extends Base {
     if (sp.mode === 'dual') {
       const l = percent(sp.low, min, max);
       const h = percent(sp.high, min, max);
-      fill = `<div class="band" style="left:${l}%;width:${h - l}%;background:linear-gradient(90deg, ${colorFor('heat', c)}, ${colorFor('cool', c)})"></div>
-        <div class="edge" style="left:${l}%;background:${colorFor('heat', c)}"></div>
-        <div class="edge" style="left:${h}%;background:${colorFor('cool', c)}"></div>`;
-      caps = `<div class="cap lo" style="left:${l}%;color:${colorFor('heat', c)}">${esc(this._label('heat'))}</div>
-        <div class="cap hi" style="left:${h}%;color:${colorFor('cool', c)}">${esc(this._label('cool'))}</div>`;
+      fill = `<div class="band" style="--a:${l};--b:${h};background:linear-gradient(var(--dir), ${colorFor('heat', c)}, ${colorFor('cool', c)})"></div>
+        <div class="edge" style="--p:${l};background:${colorFor('heat', c)}"></div>
+        <div class="edge" style="--p:${h};background:${colorFor('cool', c)}"></div>`;
+      caps = `<div class="cap lo" style="--p:${l};color:${colorFor('heat', c)}">${esc(this._label('heat'))}</div>
+        <div class="cap hi" style="--p:${h};color:${colorFor('cool', c)}">${esc(this._label('cool'))}</div>`;
     } else if (sp.mode === 'single') {
-      const p = percent(sp.temp, min, max);
-      const col = colorFor(this._stateObj.state, c);
-      fill = `<div class="band" style="left:0;width:${p}%;background:${col};opacity:.55"></div><div class="edge" style="left:${p}%;background:${col}"></div>`;
-      caps = `<div class="cap" style="left:${p}%;color:${col}">${esc(this._label('target'))}</div>`;
+      ({ fill, caps } = singleFillHtml(
+        percent(sp.temp, min, max),
+        colorFor(this._stateObj.state, c),
+        this._label('target'),
+      ));
     }
-    let now = '';
-    if (isNum(a.current_temperature)) {
-      const n = percent(Number(a.current_temperature), min, max);
-      now = `<div class="now" style="left:${n}%"><i></i><span>${esc(this._label('now'))}</span></div>`;
-    }
+    const now = isNum(a.current_temperature)
+      ? nowHtml(percent(Number(a.current_temperature), min, max), this._label('now'))
+      : '';
     return this._barShell(caps, fill, now, tickHtml, min, max);
   }
 
   _barShell(caps, fill, now, tickHtml, min, max) {
-    return `${this._renderViewToggle()}<div class="barwrap">
+    return `<div class="barwrap">
       <div class="caps">${caps}</div>
       <div class="bar" data-act="bar" role="slider" aria-valuemin="${min}" aria-valuemax="${max}">
         <div class="trackbg"></div>${fill}${now}
@@ -884,13 +906,10 @@ export class LcarsThermostatCard extends Base {
     const tickHtml = ticks(min, max, c.layout === 'compact' ? 6 : 12)
       .map((t) => tickHtmlFor(percent(t, min, max), `${formatNumber(t, 0)}%`))
       .join('');
-    const p = percent(target, min, max);
-    const fill = `<div class="band" style="left:0;width:${p}%;background:${col};opacity:.55"></div><div class="edge" style="left:${p}%;background:${col}"></div>`;
-    const caps = `<div class="cap" style="left:${p}%;color:${col}">${esc(this._label('target'))}</div>`;
-    let now = '';
-    if (isNum(a.current_humidity)) {
-      now = `<div class="now" style="left:${percent(Number(a.current_humidity), min, max)}%"><i></i><span>${esc(this._label('now'))}</span></div>`;
-    }
+    const { fill, caps } = singleFillHtml(percent(target, min, max), col, this._label('target'));
+    const now = isNum(a.current_humidity)
+      ? nowHtml(percent(Number(a.current_humidity), min, max), this._label('now'))
+      : '';
     return this._barShell(caps, fill, now, tickHtml, min, max);
   }
 
@@ -1105,20 +1124,20 @@ const STYLE = `<style>
 .readout .rk { color:var(--lbl); }
 .readout .rv { color:var(--val); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .readout.sensors .rk, .readout.sensors .rv { cursor:pointer; }
-.barwrap { position:relative; padding-top:4px; }
+.barwrap { position:relative; padding-top:4px; --dir:90deg; }
 .caps { position:relative; height:18px; font-size:13px; }
-.cap { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.cap { position:absolute; left:calc(var(--p) * 1%); transform:translateX(-50%); white-space:nowrap; }
 .cap.lo { transform:translateX(-100%); padding-right:4px; }
 .cap.hi { transform:none; padding-left:4px; }
 .bar { position:relative; height:26px; cursor:pointer; }
 .trackbg { position:absolute; inset:0; background:var(--track); border-radius:13px; opacity:.55; }
-.band { position:absolute; top:0; bottom:0; }
-.edge { position:absolute; top:-4px; bottom:-4px; width:6px; margin-left:-3px; border-radius:3px; }
-.now { position:absolute; top:-2px; bottom:-2px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; pointer-events:none; }
+.band { position:absolute; top:0; bottom:0; left:calc(var(--a) * 1%); width:calc((var(--b) - var(--a)) * 1%); }
+.edge { position:absolute; left:calc(var(--p) * 1%); top:-4px; bottom:-4px; width:6px; margin-left:-3px; border-radius:3px; }
+.now { position:absolute; left:calc(var(--p) * 1%); top:-2px; bottom:-2px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; pointer-events:none; }
 .now i { width:3px; flex:1; background:${COLORS.now}; box-shadow:0 0 4px #000; }
 .now span { position:absolute; left:7px; top:50%; transform:translateY(-50%); font-size:12px; color:${COLORS.now}; text-shadow:0 0 3px #000, 0 0 3px #000; }
 .ticks { position:relative; height:16px; margin-top:4px; font-size:11px; color:var(--lbl); }
-.tick { position:absolute; transform:translateX(-50%); }
+.tick { position:absolute; left:calc(var(--p) * 1%); transform:translateX(-50%); }
 .tick::before { content:''; position:absolute; left:50%; top:-6px; width:1px; height:5px; background:var(--lbl); }
 .tick.start { transform:none; } .tick.start::before { left:0; }
 .tick.end { transform:translateX(-100%); } .tick.end::before { left:auto; right:0; }
