@@ -388,6 +388,15 @@ test('the default layout stacks faults, readings, bar, steppers, modes and senso
   assert.ok($(el, '.body > :last-child').classList.contains('sensors'));
 });
 
+test('readout shows any attribute, but not inherited ones such as constructor', () => {
+  const el = mount(
+    { entity: 'climate.test', readout: ['current_temperature', 'min_temp', 'constructor', 'no_such_attribute'] },
+    fakeHass(DUAL),
+  );
+  assert.deepEqual(text(el, '.readout .rk'), ['INTERIOR', 'MIN TEMP']);
+  assert.deepEqual(text(el, '.readout .rv'), ['66.0°F', '60']);
+});
+
 test('unavailable entity shows a warning and no controls', () => {
   const el = mount({ entity: 'climate.test' }, fakeHass({ ...DUAL, state: 'unavailable', attributes: {} }));
   assert.ok($(el, '.warn'));

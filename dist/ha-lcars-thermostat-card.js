@@ -389,7 +389,8 @@ const READINGS = {
 };
 
 function attributeReading(card, stateObj, key) {
-  const v = stateObj.attributes[key];
+  // Only the entity's own attributes: not inherited ones such as constructor.
+  const v = Object.prototype.hasOwnProperty.call(stateObj.attributes, key) ? stateObj.attributes[key] : null;
   return v == null ? null : prettyName(v, card._config.names);
 }
 
