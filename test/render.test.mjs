@@ -1,6 +1,6 @@
 // Render tests: build the real card in a simulated browser, with fake
 // thermostats, and check what it draws and which actions it calls.
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
@@ -124,6 +124,57 @@ test('taps are collected and sent once after the debounce', async () => {
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(hass.calls.length, 1);
   assert.equal(hass.calls[0].data.target_temp_high, 71.5);
+});
+
+test('an edit made just before the last edit\'s timeout is still sent', (t) => {
+  // The card drops an unconfirmed local value 8 s after sending it. A new
+  // edit queued just before then must not be cleared with it.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hass = fakeHass(SINGLE);
+  const el = mount({ entity: 'climate.furnace', debounce: 1000 }, hass);
+  const up = () => $(el, '[data-which="single"][data-dir="1"]').click();
+  up();
+  t.mock.timers.tick(1000); // first edit sent; its 8 s timeout starts
+  assert.equal(hass.calls.length, 1);
+  t.mock.timers.tick(7500);
+  up(); // waits out its debounce past the first edit's timeout
+  t.mock.timers.tick(1000);
+  assert.deepEqual(
+    hass.calls.map((c) => c.data.temperature),
+    [69, 70],
+  );
+});
+
+test('an edit is still dropped when the thermostat never confirms it', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hass = fakeHass(SINGLE);
+  const el = mount({ entity: 'climate.furnace', debounce: 1000 }, hass);
+  $(el, '[data-which="single"][data-dir="1"]').click();
+  t.mock.timers.tick(1000);
+  assert.equal($(el, '.sval').firstChild.textContent, '69');
+  t.mock.timers.tick(8000);
+  assert.equal($(el, '.sval').firstChild.textContent, '68', 'back to the entity value');
+});
+
+test('taps waiting out the debounce are sent when the card is removed', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hass = fakeHass(DUAL);
+  const el = mount({ entity: 'climate.test', debounce: 1000 }, hass);
+  $(el, '[data-which="high"][data-dir="1"]').click();
+  assert.equal(hass.calls.length, 0);
+  el.remove();
+  assert.deepEqual(hass.calls, [
+    { domain: 'climate', service: 'set_temperature', data: { entity_id: 'climate.test', target_temp_low: 65, target_temp_high: 70.5 } },
+  ]);
+  t.mock.timers.tick(1000);
+  assert.equal(hass.calls.length, 1, 'not sent a second time');
+});
+
+test('removing the card with nothing waiting sends nothing', () => {
+  const hass = fakeHass(DUAL);
+  const el = mount({ entity: 'climate.test' }, hass);
+  el.remove();
+  assert.equal(hass.calls.length, 0);
 });
 
 test('single setpoint: one TARGET stepper sends temperature', async () => {

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   VERSION,
   barView,
+  colorFor,
   narrowRange,
   pillMinWidth,
   hasViewToggle,
@@ -170,4 +171,20 @@ test('frameSide keeps true and unset as left and false as no frame', () => {
   assert.equal(frameSide('right'), 'right');
   assert.equal(frameSide(false), null);
   assert.equal(frameSide('none'), null);
+});
+
+test('colorFor: config, then built-in, then the default', () => {
+  assert.equal(colorFor('heat', { colors: { heat: 'red' } }), 'red');
+  assert.match(colorFor('heat', {}), /--lcars-orange/);
+  assert.equal(colorFor('eco', { colors: { eco: '#0f0' } }), '#0f0');
+  assert.equal(colorFor('not_a_key', {}), colorFor('heat_cool', {}));
+});
+
+test('colorFor ignores inherited properties such as constructor', () => {
+  const dflt = colorFor('heat_cool', {});
+  for (const key of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.equal(colorFor(key, {}), dflt, `${key} without colors`);
+    assert.equal(colorFor(key, { colors: {} }), dflt, `${key} with colors`);
+  }
+  assert.equal(colorFor('constructor', { colors: { constructor: 'gold' } }), 'gold', 'unless configured');
 });

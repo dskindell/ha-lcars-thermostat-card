@@ -9,7 +9,7 @@
  * No build step and no dependencies: this file is what the Marketplace serves.
  */
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
@@ -276,8 +276,14 @@ const COLORS = {
   now: 'var(--lcars-text-light, #ffffff)',
 };
 
-function colorFor(key, config) {
-  return (config.colors && config.colors[key]) || COLORS[key] || COLORS.heat_cool;
+/**
+ * Colour for a mode, preset, action or part of the card. Only a key the
+ * config or the table actually holds counts: a mode named after an inherited
+ * property such as `constructor` must not pick that up as its colour.
+ */
+export function colorFor(key, config = {}) {
+  const own = (o) => o != null && Object.prototype.hasOwnProperty.call(o, key) && o[key];
+  return own(config.colors) || own(COLORS) || COLORS.heat_cool;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -366,8 +372,12 @@ export class LcarsThermostatCard extends Base {
   }
 
   disconnectedCallback() {
-    clearTimeout(this._timer);
-    clearTimeout(this._pendingTimeout);
+    // Taps still waiting out the debounce are sent now rather than lost when
+    // the card leaves the page (a view change, the dashboard editor).
+    if (this._timer) {
+      clearTimeout(this._timer);
+      this._flush();
+    }
   }
 
   /* --- state ------------------------------------------------------------ */
@@ -441,6 +451,9 @@ export class LcarsThermostatCard extends Base {
   _queue(change) {
     this._pending = { ...(this._pending ?? {}), ...change };
     this._render();
+    // A new edit replaces the last one's timeout: left running, it would
+    // clear this edit before it is sent.
+    clearTimeout(this._pendingTimeout);
     clearTimeout(this._timer);
     this._timer = setTimeout(() => this._flush(), Number(this._config.debounce) || 0);
   }
