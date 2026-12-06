@@ -342,6 +342,58 @@ function fire(node, type, detail) {
 const Base = globalThis.HTMLElement ?? class {};
 
 /* ------------------------------------------------------------------------ */
+/* Readings                                                                 */
+/* ------------------------------------------------------------------------ */
+
+const DEFAULT_READOUT = [
+  'current_temperature',
+  'current_humidity',
+  'hvac_action',
+  'hvac_mode',
+  'preset_mode',
+  'fan_mode',
+];
+
+/** A mode-like attribute by its display name, or null when it is not set. */
+const named = (card, v) => (v ? prettyName(v, card._config.names) : null);
+const percentText = (v) => (isNum(v) ? `${formatNumber(v, 0)}%` : null);
+
+/**
+ * The built-in readings, by `readout` key: the label key, the value (null
+ * leaves the reading out) and an optional colour. Any other key shows the
+ * entity attribute of that name (attributeReading).
+ */
+const READINGS = {
+  current_temperature: {
+    label: 'interior',
+    value: (card, s) => {
+      const t = s.attributes.current_temperature;
+      return isNum(t) ? `${formatNumber(t, Math.max(1, card._decimals()))}${card._unit}` : null;
+    },
+  },
+  current_humidity: { label: 'humidity', value: (card, s) => percentText(s.attributes.current_humidity) },
+  hvac_action: {
+    label: 'status',
+    value: (card, s) => named(card, s.attributes.hvac_action),
+    color: (card, s) => colorFor(s.attributes.hvac_action ?? 'idle', card._config),
+  },
+  hvac_mode: {
+    label: 'mode',
+    value: (card, s) => prettyName(s.state, card._config.names),
+    color: (card, s) => colorFor(s.state, card._config),
+  },
+  preset_mode: { label: 'preset', value: (card, s) => named(card, s.attributes.preset_mode) },
+  fan_mode: { label: 'fan', value: (card, s) => named(card, s.attributes.fan_mode) },
+  swing_mode: { label: 'swing', value: (card, s) => named(card, s.attributes.swing_mode) },
+  target_humidity: { label: 'target_humidity', value: (card, s) => percentText(s.attributes.humidity) },
+};
+
+function attributeReading(card, stateObj, key) {
+  const v = stateObj.attributes[key];
+  return v == null ? null : prettyName(v, card._config.names);
+}
+
+/* ------------------------------------------------------------------------ */
 /* Card                                                                     */
 /* ------------------------------------------------------------------------ */
 
@@ -660,7 +712,7 @@ export class LcarsThermostatCard extends Base {
 
     const content = unavailable
       ? `<div class="warn">${esc(this._label('unavailable'))}</div>`
-      : this._arrange(this._regions(stateObj, actionColor));
+      : this._arrange(this._regions(stateObj));
     const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${c.background};` : ''}`;
     const side = frameSide(c.frame);
     const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''}`;
@@ -683,7 +735,7 @@ export class LcarsThermostatCard extends Base {
    * - modes: the rows of mode buttons
    * - sensors: the extra sensor rows
    */
-  _regions(stateObj, actionColor) {
+  _regions(stateObj) {
     const a = stateObj.attributes;
     const humidityView = this._view() === 'humidity' && this._show('humidity');
     const controls = [];
@@ -692,7 +744,7 @@ export class LcarsThermostatCard extends Base {
     else if (this._show('setpoints')) controls.push(this._renderSteppers());
     return {
       faults: this._show('faults') ? this._renderFaults() : '',
-      readout: this._show('readout') ? this._renderReadout(a, stateObj, actionColor) : '',
+      readout: this._show('readout') ? this._renderReadout(stateObj) : '',
       controls: controls.join(''),
       modes: MODE_ROWS.map((row) => (this._show(row.key) ? this._renderGroup(row, stateObj) : '')).join(''),
       sensors: this._show('sensors') ? this._renderSensors() : '',
@@ -739,69 +791,16 @@ export class LcarsThermostatCard extends Base {
     return out.length ? `<div class="faults">${out.join('')}</div>` : '';
   }
 
-  _renderReadout(a, stateObj, actionColor) {
+  _renderReadout(stateObj) {
     const c = this._config;
-    const items = c.readout ?? [
-      'current_temperature',
-      'current_humidity',
-      'hvac_action',
-      'hvac_mode',
-      'preset_mode',
-      'fan_mode',
-    ];
+    const items = c.readout ?? DEFAULT_READOUT;
     const cells = [];
-    const u = this._unit;
     for (const key of items) {
-      let label;
-      let value;
-      let color = '';
-      switch (key) {
-        case 'current_temperature':
-          if (!isNum(a.current_temperature)) continue;
-          label = this._label('interior');
-          value = `${formatNumber(a.current_temperature, Math.max(1, this._decimals()))}${u}`;
-          break;
-        case 'current_humidity':
-          if (!isNum(a.current_humidity)) continue;
-          label = this._label('humidity');
-          value = `${formatNumber(a.current_humidity, 0)}%`;
-          break;
-        case 'hvac_action':
-          if (!a.hvac_action) continue;
-          label = this._label('status');
-          value = prettyName(a.hvac_action, c.names);
-          color = actionColor;
-          break;
-        case 'hvac_mode':
-          label = this._label('mode');
-          value = prettyName(stateObj.state, c.names);
-          color = colorFor(stateObj.state, c);
-          break;
-        case 'preset_mode':
-          if (!a.preset_mode) continue;
-          label = this._label('preset');
-          value = prettyName(a.preset_mode, c.names);
-          break;
-        case 'fan_mode':
-          if (!a.fan_mode) continue;
-          label = this._label('fan');
-          value = prettyName(a.fan_mode, c.names);
-          break;
-        case 'swing_mode':
-          if (!a.swing_mode) continue;
-          label = this._label('swing');
-          value = prettyName(a.swing_mode, c.names);
-          break;
-        case 'target_humidity':
-          if (!isNum(a.humidity)) continue;
-          label = this._label('target_humidity');
-          value = `${formatNumber(a.humidity, 0)}%`;
-          break;
-        default:
-          if (a[key] == null) continue;
-          label = String(key).replace(/_/g, ' ').toUpperCase();
-          value = prettyName(a[key], c.names);
-      }
+      const r = Object.prototype.hasOwnProperty.call(READINGS, key) ? READINGS[key] : null;
+      const value = r ? r.value(this, stateObj) : attributeReading(this, stateObj, key);
+      if (value == null) continue;
+      const label = r ? this._label(r.label) : String(key).replace(/_/g, ' ').toUpperCase();
+      const color = r?.color?.(this, stateObj) ?? '';
       cells.push(
         `<div class="rk">${esc(label)}</div><div class="rv" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div>`,
       );
