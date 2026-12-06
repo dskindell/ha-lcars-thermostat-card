@@ -31,7 +31,7 @@ Each layout below is shown in a different [HA-LCARS](https://github.com/th3jesta
 
 ![Vertical orientation in the LCARS Lower Decks I theme](docs/layout-vertical.png)
 
-**Compact** (`layout: compact`, theme **LCARS TNG**): setpoints and mode buttons only.
+**Compact** (`layout: compact`, theme **LCARS TNG**): the bar, the setpoints and the mode buttons, without the readings and sensors.
 
 ![Compact layout in the LCARS TNG theme](docs/layout-compact.png)
 
@@ -110,7 +110,7 @@ toggle:
 |---|---|---|
 | `entity` | required | A `climate` entity |
 | `name` | entity name | Title in the header |
-| `layout` | `full` | `full` or `compact` (compact hides the readings, the bar and the sensors) |
+| `layout` | `full` | `full` or `compact` (compact hides the readings and the sensors; `show: {bar: false}` hides the bar too) |
 | `orientation` | `default` | `default` (one column), `horizontal` (readings and controls beside the modes, for wide spaces) or `vertical` (narrow, with an upright bar). Works with `layout` and `frame` |
 | `frame` | `left` | Which side the LCARS frame (side bar and elbows) sits on: `left` or `right`. `false` for a bare card inside your own frame. `true` still means `left` |
 | `background` | transparent | Card background, any CSS colour |

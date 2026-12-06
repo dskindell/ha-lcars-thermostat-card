@@ -512,9 +512,9 @@ export class LcarsThermostatCard extends Base {
     const compact = this._config?.layout === 'compact';
     const framed = frameSide(this._config?.frame) !== null;
     const size = {
-      default: compact ? [7, 5] : [10, 9],
+      default: compact ? [8, 7] : [10, 9],
       horizontal: compact ? [5, 4] : [8, 5],
-      vertical: compact ? [8, 7] : [14, 12],
+      vertical: compact ? [11, 9] : [14, 12],
     }[orientationOf(this._config)];
     return framed ? size[0] : size[1];
   }
@@ -748,7 +748,7 @@ export class LcarsThermostatCard extends Base {
   _show(part, dflt = true) {
     const s = this._config.show;
     if (s && Object.prototype.hasOwnProperty.call(s, part)) return s[part] !== false;
-    if (this._config.layout === 'compact' && ['readout', 'bar', 'sensors'].includes(part)) return false;
+    if (this._config.layout === 'compact' && ['readout', 'sensors'].includes(part)) return false;
     return dflt;
   }
 

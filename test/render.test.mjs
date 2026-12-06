@@ -421,11 +421,14 @@ test('missing entity does not throw', () => {
   assert.ok(el.shadowRoot.innerHTML.length > 0);
 });
 
-test('compact layout hides the readings and the bar', () => {
+test('compact layout hides the readings but keeps the bar', () => {
   const el = mount({ entity: 'climate.test', layout: 'compact' }, fakeHass(DUAL));
   assert.ok(!$(el, '.readout'));
-  assert.ok(!$(el, '.bar'));
+  assert.ok($(el, '.bar'));
+  assert.ok($$(el, '.tick').length <= 6, 'at most 6 scale labels');
   assert.equal($$(el, '.stepper').length, 2);
+  const bare = mount({ entity: 'climate.test', layout: 'compact', show: { bar: false } }, fakeHass(DUAL));
+  assert.ok(!$(bare, '.bar'), 'show: {bar: false} still hides it');
 });
 
 test('frame: false drops the LCARS frame', () => {
@@ -451,9 +454,9 @@ test('a framed card reports more height for its frame in the masonry view', () =
   const size = (cfg) => mount({ entity: 'climate.test', ...cfg }, fakeHass(DUAL)).getCardSize();
   assert.equal(size({}), 10);
   assert.equal(size({ frame: false }), 9);
-  assert.equal(size({ layout: 'compact' }), 7);
-  assert.equal(size({ layout: 'compact', frame: 'right' }), 7);
-  assert.equal(size({ layout: 'compact', frame: false }), 5);
+  assert.equal(size({ layout: 'compact' }), 8);
+  assert.equal(size({ layout: 'compact', frame: 'right' }), 8);
+  assert.equal(size({ layout: 'compact', frame: false }), 7);
 });
 
 test('the card is listed for the card picker and has an editor', () => {
@@ -473,9 +476,12 @@ test('horizontal: readings and controls in one column, modes in the other', () =
   ]);
 });
 
-test('horizontal compact: steppers beside the modes', () => {
+test('horizontal compact: bar and steppers beside the modes', () => {
   const el = mount({ entity: 'climate.test', orientation: 'horizontal', layout: 'compact' }, fakeHass(DUAL));
-  assert.deepEqual(columns(el), [['steppers'], ['group', 'group', 'group']]);
+  assert.deepEqual(columns(el), [
+    ['barwrap', 'steppers'],
+    ['group', 'group', 'group'],
+  ]);
 });
 
 test('horizontal with no modes shown keeps a single column', () => {
@@ -498,10 +504,15 @@ test('vertical: the bar stands upright beside the steppers', () => {
   assert.ok($$(el, '.tick').length <= 8, 'at most 8 scale labels');
 });
 
-test('vertical compact: no bar, so the steppers stand alone', () => {
+test('vertical compact: the bar stands upright beside the steppers', () => {
   const el = mount({ entity: 'climate.test', orientation: 'vertical', layout: 'compact' }, fakeHass(DUAL));
-  assert.ok(!$(el, '.upright'));
-  assert.ok($(el, '.body > .steppers'));
+  assert.ok(!$(el, '.readout'));
+  assert.ok($(el, '.body > .upright > .barwrap'));
+  const bare = mount(
+    { entity: 'climate.test', orientation: 'vertical', layout: 'compact', show: { bar: false } },
+    fakeHass(DUAL),
+  );
+  assert.ok($(bare, '.body > .steppers'), 'without the bar the steppers stand alone');
 });
 
 test('vertical: tapping the bar reads the scale from bottom to top', async () => {
