@@ -277,6 +277,17 @@ test('dry mode: the bar shows humidity and the stepper sets it', async () => {
   });
 });
 
+test('the humidity stepper shows the target in % and blinks until confirmed', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const el = mount({ entity: 'climate.test', debounce: 1000 }, fakeHass(withState(DUAL, 'dry')));
+  assert.equal($(el, '.sval').textContent, '45%');
+  assert.ok(!$(el, '.sval.pending'));
+  $(el, '[data-which="humidity"][data-dir="1"]').click();
+  assert.equal($(el, '.sval').textContent, '46%');
+  assert.ok($(el, '.sval.pending'));
+  assert.equal($(el, '[data-which="humidity"][data-dir="1"]').getAttribute('aria-label'), 'TARGET HUM up');
+});
+
 test('auto mode: TEMP / HUMIDITY switch changes the bar', () => {
   const el = mount({ entity: 'climate.test' }, fakeHass(withState(DUAL, 'auto')));
   assert.ok($(el, '.viewtoggle'), 'switch shown in auto');

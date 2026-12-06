@@ -836,11 +836,12 @@ export class LcarsThermostatCard extends Base {
     return this._barShell(caps, fill, now, tickHtml, min, max);
   }
 
-  _stepper(which, label, value, color, pending) {
+  /** One ▼ value ▲ control. `which` is the setpoint the arrows move. */
+  _stepper(which, label, value, color, pending, unit = this._unit) {
     return `<div class="stepper" style="--c:${color}">
       <div class="slabel">${esc(label)}</div>
       <button class="arrow down" data-act="nudge" data-which="${which}" data-dir="-1" aria-label="${esc(label)} down">▼</button>
-      <div class="sval ${pending ? 'pending' : ''}">${esc(value)}<small>${esc(this._unit)}</small></div>
+      <div class="sval ${pending ? 'pending' : ''}">${esc(value)}<small>${esc(unit)}</small></div>
       <button class="arrow up" data-act="nudge" data-which="${which}" data-dir="1" aria-label="${esc(label)} up">▲</button>
     </div>`;
   }
@@ -863,14 +864,10 @@ export class LcarsThermostatCard extends Base {
   }
 
   _renderHumidity(a) {
-    const v = this._pending?.humidity ?? a.humidity;
-    return `<div class="steppers single">
-      <div class="stepper" style="--c:${colorFor('humidity', this._config)}">
-        <div class="slabel">${esc(this._label('target_humidity'))}</div>
-        <button class="arrow down" data-act="nudge" data-which="humidity" data-dir="-1" aria-label="humidity down">▼</button>
-        <div class="sval ${this._pending?.humidity != null ? 'pending' : ''}">${esc(formatNumber(v, 0))}<small>%</small></div>
-        <button class="arrow up" data-act="nudge" data-which="humidity" data-dir="1" aria-label="humidity up">▲</button>
-      </div></div>`;
+    const pending = this._pending?.humidity != null;
+    const value = formatNumber(this._pending?.humidity ?? a.humidity, 0) ?? this._config.fallback;
+    const color = colorFor('humidity', this._config);
+    return `<div class="steppers single">${this._stepper('humidity', this._label('target_humidity'), value, color, pending, '%')}</div>`;
   }
 
   _renderGroup(row, stateObj) {
