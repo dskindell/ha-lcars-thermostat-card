@@ -547,3 +547,14 @@ test('the editor offers the orientation and keeps default out of the config', ()
   form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...form.data, orientation: 'default' } } }));
   assert.ok(!('orientation' in sent), 'default is not written');
 });
+
+test('styles added to the shadow root by UIX or card-mod survive a redraw', () => {
+  const hass = fakeHass(DUAL);
+  const el = mount({ entity: 'climate.test' }, hass);
+  const added = document.createElement('uix-node');
+  el.shadowRoot.append(added);
+  el.hass = fakeHass(withState(DUAL, 'cool'));
+  assert.ok(added.parentNode === el.shadowRoot, 'still in the shadow root');
+  assert.equal(el.shadowRoot.querySelectorAll('style').length, 1, "the card's own styles are added once");
+  assert.ok($(el, '.card.framed'));
+});

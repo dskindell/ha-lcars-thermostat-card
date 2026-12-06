@@ -761,11 +761,15 @@ export class LcarsThermostatCard extends Base {
     if (!this.shadowRoot || !this._config) return;
     const stateObj = this._stateObj;
     if (!this._hass) {
-      this.shadowRoot.innerHTML = '';
+      this._paint('', '', '');
       return;
     }
     if (!stateObj) {
-      this.shadowRoot.innerHTML = `${STYLE}<div class="card"><div class="body"><div class="warn">ENTITY NOT FOUND: ${esc(this._config.entity)}</div></div></div>`;
+      this._paint(
+        'card',
+        '',
+        `<div class="body"><div class="warn">ENTITY NOT FOUND: ${esc(this._config.entity)}</div></div>`,
+      );
       return;
     }
     const c = this._config;
@@ -789,8 +793,29 @@ export class LcarsThermostatCard extends Base {
       : `${this._renderHeader(this._show('name') ? name : '', actionColor, active)}
            <div class="mid"><div class="side"></div>${body}</div>
            <div class="foot"><div class="elbow bottom"></div><div class="fbar"></div></div>`;
-    this.shadowRoot.innerHTML = `${STYLE}<div class="${cls}" style="${vars}">${inner}</div>`;
+    this._paint(cls, vars, inner);
     this._bind();
+  }
+
+  /**
+   * Puts the card in the shadow root: the styles and the card element are
+   * added once, and later only the card element's class, style and content
+   * change. Anything else in the shadow root stays, such as the styles UIX and
+   * card-mod add there for their `class` and `style` options.
+   */
+  _paint(cls, style, inner) {
+    const root = /** @type {ShadowRoot} */ (this.shadowRoot);
+    if (this._card?.parentNode !== root) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = `${STYLE}<div></div>`;
+      const [styles, card] = [...tpl.content.children];
+      root.prepend(styles, card);
+      this._card = /** @type {HTMLElement} */ (card);
+    }
+    this._card.className = cls;
+    if (style) this._card.setAttribute('style', style);
+    else this._card.removeAttribute('style');
+    this._card.innerHTML = inner;
   }
 
   /**
