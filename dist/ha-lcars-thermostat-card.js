@@ -10,7 +10,7 @@
  */
 // @ts-check
 
-export const VERSION = '0.5.0-beta.1';
+export const VERSION = '0.5.0-beta.2';
 const CARD_TAG = 'ha-lcars-thermostat-card';
 const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
