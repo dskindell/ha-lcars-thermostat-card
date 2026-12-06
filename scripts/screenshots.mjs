@@ -2,10 +2,14 @@
 // fake thermostat and the colours of an HA-LCARS theme.
 //
 //   npm i --no-save playwright && npx playwright install chromium
-//   node scripts/screenshots.mjs [--out docs] [--card dist/ha-lcars-thermostat-card.js] [--themes lcars.yaml]
+//   node scripts/screenshots.mjs [--out docs] [--card dist/ha-lcars-thermostat-card.js] [--themes lcars.yaml] [--check]
 //
 // The themes come from HA-LCARS's lcars.yaml, downloaded unless --themes
 // names a local copy. The card's font, Antonio, comes from Google Fonts.
+//
+// --check also takes CHECK_SHOTS, more states that the README does not show.
+// Take them with two versions of the card (--card, --out) and compare the
+// files to see whether a change moved any pixels.
 
 import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -13,6 +17,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
 const THEMES_URL = 'https://raw.githubusercontent.com/th3jesta/ha-lcars/master/themes/lcars.yaml';
+/** Card width in pixels, unless a shot gives its own: close to a tablet dashboard. */
 const CARD_WIDTH = 620;
 
 const { values: args } = parseArgs({
@@ -20,6 +25,7 @@ const { values: args } = parseArgs({
     out: { type: 'string', default: 'docs' },
     card: { type: 'string', default: 'dist/ha-lcars-thermostat-card.js' },
     themes: { type: 'string' },
+    check: { type: 'boolean', default: false },
   },
 });
 
@@ -45,12 +51,29 @@ const THERMOSTAT = {
   },
 };
 
-/** The screenshots: file name, HA-LCARS theme and card config. */
+/**
+ * The README screenshots: file name, HA-LCARS theme and card config, and
+ * optionally the card's width and changes to the thermostat (state, attributes).
+ */
 const SHOTS = [
   { file: 'layout-default.png', theme: 'LCARS Picard II', config: {} },
   { file: 'layout-compact.png', theme: 'LCARS TNG', config: { layout: 'compact' } },
   { file: 'layout-frame-right.png', theme: 'LCARS Kronos', config: { frame: 'right' } },
   { file: 'layout-frameless.png', theme: 'LCARS Classic', config: { frame: false } },
+];
+
+/** More states, for comparing two versions of the card (--check). */
+const CHECK_SHOTS = [
+  { file: 'check-auto.png', theme: 'LCARS Default', config: {}, state: 'auto', attributes: { humidity: 45 } },
+  { file: 'check-dry.png', theme: 'LCARS Default', config: {}, state: 'dry', attributes: { humidity: 45 } },
+  {
+    file: 'check-single.png',
+    theme: 'LCARS Default',
+    config: { frame: 'right' },
+    state: 'heat',
+    attributes: { hvac_action: 'heating', target_temp_low: null, target_temp_high: null, temperature: 68 },
+  },
+  { file: 'check-compact-frameless.png', theme: 'LCARS Default', config: { layout: 'compact', frame: false } },
 ];
 
 /* --- HA-LCARS themes ------------------------------------------------------- */
@@ -94,22 +117,31 @@ const yaml = args.themes ? readFileSync(args.themes, 'utf8') : await (await fetc
 const card = readFileSync(resolve(args.card), 'utf8');
 mkdirSync(args.out, { recursive: true });
 
+const shots = args.check ? [...SHOTS, ...CHECK_SHOTS] : SHOTS;
+const widest = Math.max(...shots.map((s) => s.width ?? CARD_WIDTH));
+
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: CARD_WIDTH + 100, height: 900 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: widest + 100, height: 1200 }, deviceScaleFactor: 1 });
 await page.setContent(`<!doctype html>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;700&display=block">
-  <style>body { margin:0; background:#000; } #shot { width:${CARD_WIDTH}px; padding:8px; background:var(--lcars-background-color, #000); }</style>
+  <style>body { margin:0; background:#000; } #shot { display:inline-block; padding:8px; background:var(--lcars-background-color, #000); }</style>
   <div id="shot"></div>`);
 await page.addScriptTag({ type: 'module', content: card });
 await page.waitForFunction(() => customElements.get('ha-lcars-thermostat-card'));
 
-for (const shot of SHOTS) {
+for (const shot of shots) {
   const vars = themeVariables(yaml, shot.theme);
+  const thermostat = {
+    ...THERMOSTAT,
+    state: shot.state ?? THERMOSTAT.state,
+    attributes: { ...THERMOSTAT.attributes, ...shot.attributes },
+  };
   await page.evaluate(
-    ({ vars, config, thermostat }) => {
+    ({ vars, config, thermostat, width }) => {
       const box = document.getElementById('shot');
       box.removeAttribute('style');
       for (const [k, v] of Object.entries(vars)) box.style.setProperty(`--${k}`, v);
+      box.style.width = `${width}px`;
       box.replaceChildren();
       const el = document.createElement('ha-lcars-thermostat-card');
       el.setConfig({ entity: thermostat.entity_id, name: 'Environmental Controls', ...config });
@@ -120,7 +152,7 @@ for (const shot of SHOTS) {
       };
       box.append(el);
     },
-    { vars, config: shot.config, thermostat: THERMOSTAT },
+    { vars, config: shot.config, thermostat, width: shot.width ?? CARD_WIDTH },
   );
   await page.evaluate(() => document.fonts.ready);
   // The card sizes its mode buttons after the next frame.
