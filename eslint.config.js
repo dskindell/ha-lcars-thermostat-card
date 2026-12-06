@@ -15,4 +15,9 @@ export default [
     files: ['eslint.config.js'],
     languageOptions: { globals: globals.node },
   },
+  {
+    // Node, plus the functions it runs inside the browser page.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 ];

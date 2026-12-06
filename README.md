@@ -2,7 +2,7 @@
 
 A thermostat card for Home Assistant in the LCARS style, for any `climate` entity.
 
-![LCARS Thermostat Card](docs/screenshot.png)
+![LCARS Thermostat Card in the HA-LCARS Picard II theme](docs/layout-default.png)
 
 - **Comfort-band bar.** The thermostat's whole range, with the heat-to-cool band (or the single target) and a **NOW** marker at the room temperature. Tap the bar to move the nearest setpoint there.
 - **▼ ▲ steppers** for each setpoint. Taps are collected and sent as one change after a short delay, and the value blinks until the thermostat confirms it.
@@ -16,6 +16,26 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 
 ## Screenshots
 
+### Layouts
+
+Each layout below is shown in a different [HA-LCARS](https://github.com/th3jesta/ha-lcars) theme. The card takes its colours from whichever theme you use.
+
+**Default** (theme **LCARS Picard II**, shown at the top): readings, the comfort-band bar, setpoints and modes in one column.
+
+**Compact** (`layout: compact`, theme **LCARS TNG**): setpoints and mode buttons only.
+
+![Compact layout in the LCARS TNG theme](docs/layout-compact.png)
+
+**Mirrored frame** (`frame: right`, theme **LCARS Kronos**): the side bar and elbows on the right and the title on the left.
+
+![Mirrored frame in the LCARS Kronos theme](docs/layout-frame-right.png)
+
+**Frameless** (`frame: false`, theme **LCARS Classic**), for placing inside your own LCARS frame:
+
+![Frameless card in the LCARS Classic theme](docs/layout-frameless.png)
+
+### Features
+
 **Auto mode**, with the **TEMP / HUMIDITY** switch above the bar:
 
 ![Auto mode with the TEMP / HUMIDITY switch](docs/auto-humidity-switch.png)
@@ -27,16 +47,6 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 **Single setpoint** (a furnace in heat mode). A long list of presets becomes a dropdown.
 
 ![Single setpoint](docs/single-setpoint.png)
-
-**Compact layout** (`layout: compact`): setpoints and mode buttons only.
-
-![Compact layout](docs/compact.png)
-
-**Mirrored frame** (`frame: right`) puts the side bar and elbows on the right and the title on the left.
-
-**Frameless** (`frame: false`), for placing inside your own LCARS frame:
-
-![Frameless](docs/frameless.png)
 
 <!-- ha-marketplace:exclude-start -->
 ## Install
@@ -154,6 +164,16 @@ npm run format        # Prettier, fixing files in place
 ```
 
 Every push and pull request runs the tests, the lint and format checks, and the Marketplace validation. The tests and the Marketplace validation must pass before a pull request can merge into `main`.
+
+### Screenshots
+
+`scripts/screenshots.mjs` takes the layout screenshots in `docs/`: the real card in headless Chromium, with a fake thermostat and each layout's HA-LCARS theme (read from HA-LCARS's `lcars.yaml`). Playwright is not a dependency of the project, so install it first:
+
+```sh
+npm i --no-save playwright
+npx playwright install chromium
+node scripts/screenshots.mjs
+```
 
 ### Releasing
 
