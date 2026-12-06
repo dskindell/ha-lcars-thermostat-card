@@ -7,11 +7,18 @@ on:
     - cron: '0 6 * * 1'
   workflow_dispatch:
 
+# Every job only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   hacs:
     name: Marketplace (HACS) validation
     runs-on: ubuntu-latest
     steps:
+      # Not pinned to a commit on purpose: the action runs the Docker image
+      # ghcr.io/hacs/action:main, so a pinned commit would still run the
+      # current validator. The validator should follow HACS's current rules.
       - uses: hacs/action@main
         with:
           category: plugin
