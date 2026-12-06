@@ -633,25 +633,13 @@ export class LcarsThermostatCard extends Base {
     const actionColor = colorFor(action ?? 'idle', c);
     const active = ['heating', 'cooling', 'preheating', 'drying', 'defrosting'].includes(action);
 
-    const parts = [];
-    if (unavailable) {
-      parts.push(`<div class="warn">${esc(this._label('unavailable'))}</div>`);
-    } else {
-      if (this._show('faults')) parts.push(this._renderFaults());
-      if (this._show('readout')) parts.push(this._renderReadout(a, stateObj, actionColor));
-      const humidityView = this._view() === 'humidity' && this._show('humidity');
-      if (this._show('bar')) parts.push(humidityView ? this._renderHumidityBar(a) : this._renderBar(a));
-      if (humidityView) parts.push(this._renderHumidity(a));
-      else if (this._show('setpoints')) parts.push(this._renderSteppers());
-      for (const row of MODE_ROWS) {
-        if (this._show(row.key)) parts.push(this._renderGroup(row, stateObj));
-      }
-      if (this._show('sensors')) parts.push(this._renderSensors());
-    }
+    const content = unavailable
+      ? `<div class="warn">${esc(this._label('unavailable'))}</div>`
+      : this._arrange(this._regions(stateObj, actionColor));
     const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${c.background};` : ''}`;
     const side = frameSide(c.frame);
     const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''}`;
-    const body = `<div class="body">${parts.join('')}</div>`;
+    const body = `<div class="body">${content}</div>`;
     const inner = !side
       ? body
       : `${this._renderHeader(this._show('name') ? name : '', actionColor, active)}
@@ -659,6 +647,36 @@ export class LcarsThermostatCard extends Base {
            <div class="foot"><div class="elbow bottom"></div><div class="fbar"></div></div>`;
     this.shadowRoot.innerHTML = `${STYLE}<div class="${cls}" style="${vars}">${inner}</div>`;
     this._bind();
+  }
+
+  /**
+   * The card's content as named regions, each an HTML string, empty when
+   * hidden or when there is nothing to show:
+   * - faults: the fault lamps
+   * - readout: the readings
+   * - controls: the bar and its TEMP / HUMIDITY switch, then the steppers
+   * - modes: the rows of mode buttons
+   * - sensors: the extra sensor rows
+   */
+  _regions(stateObj, actionColor) {
+    const a = stateObj.attributes;
+    const humidityView = this._view() === 'humidity' && this._show('humidity');
+    const controls = [];
+    if (this._show('bar')) controls.push(humidityView ? this._renderHumidityBar(a) : this._renderBar(a));
+    if (humidityView) controls.push(this._renderHumidity(a));
+    else if (this._show('setpoints')) controls.push(this._renderSteppers());
+    return {
+      faults: this._show('faults') ? this._renderFaults() : '',
+      readout: this._show('readout') ? this._renderReadout(a, stateObj, actionColor) : '',
+      controls: controls.join(''),
+      modes: MODE_ROWS.map((row) => (this._show(row.key) ? this._renderGroup(row, stateObj) : '')).join(''),
+      sensors: this._show('sensors') ? this._renderSensors() : '',
+    };
+  }
+
+  /** Place the regions in the card body: the default layout is one column. */
+  _arrange(r) {
+    return [r.faults, r.readout, r.controls, r.modes, r.sensors].join('');
   }
 
   _renderHeader(name, actionColor, active) {

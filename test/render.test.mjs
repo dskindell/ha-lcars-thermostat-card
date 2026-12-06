@@ -333,6 +333,21 @@ test('a configured max above the entity limit is not offered', async () => {
   assert.equal(hass.calls.at(-1).data.target_temp_high, 80, 'entity max_temp is 80');
 });
 
+test('the default layout stacks faults, readings, bar, steppers, modes and sensors', () => {
+  const hass = fakeHass(
+    DUAL,
+    { entity_id: 'binary_sensor.window', state: 'on', last_updated: '1', attributes: { friendly_name: 'Window' } },
+    { entity_id: 'sensor.outdoor', state: '41', last_updated: '1', attributes: { unit_of_measurement: '°F' } },
+  );
+  const el = mount(
+    { entity: 'climate.test', faults: [{ entity: 'binary_sensor.window' }], sensors: [{ entity: 'sensor.outdoor' }] },
+    hass,
+  );
+  const order = [...$(el, '.body').children].map((n) => n.className.split(' ')[0]);
+  assert.deepEqual(order, ['faults', 'readout', 'barwrap', 'steppers', 'group', 'group', 'group', 'readout']);
+  assert.ok($(el, '.body > :last-child').classList.contains('sensors'));
+});
+
 test('unavailable entity shows a warning and no controls', () => {
   const el = mount({ entity: 'climate.test' }, fakeHass({ ...DUAL, state: 'unavailable', attributes: {} }));
   assert.ok($(el, '.warn'));
