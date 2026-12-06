@@ -185,6 +185,46 @@ test('removing the card with nothing waiting sends nothing', () => {
   assert.equal(hass.calls.length, 0);
 });
 
+/** Tap the bar at x pixels from its left end, with the bar 200px wide. */
+function tapBar(el, x) {
+  const bar = $(el, '[data-act="bar"]');
+  bar.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 26, right: 200, bottom: 26 });
+  bar.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: 13, bubbles: true }));
+}
+
+test('tapping the bar moves the nearest setpoint there', async () => {
+  const hass = fakeHass(DUAL); // 60..80, heat 65, cool 70
+  const el = mount({ entity: 'climate.test' }, hass);
+  tapBar(el, 10); // 61: nearer heat
+  await tick();
+  tapBar(el, 190); // 79: nearer cool
+  await tick();
+  assert.deepEqual(
+    hass.calls.map((c) => [c.data.target_temp_low, c.data.target_temp_high]),
+    [
+      [61, 70],
+      [61, 79],
+    ],
+  );
+});
+
+test('tapping the bar sets a single setpoint or the humidity, clamped to the range', async () => {
+  const furnace = fakeHass(SINGLE); // 45..95
+  tapBar(mount({ entity: 'climate.furnace' }, furnace), 100);
+  const dry = fakeHass(withState(DUAL, 'dry')); // humidity 30..99
+  tapBar(mount({ entity: 'climate.test' }, dry), 250); // past the end
+  await tick();
+  assert.equal(furnace.calls[0].data.temperature, 70);
+  assert.equal(dry.calls[0].data.humidity, 99);
+});
+
+test('bar_tap: false turns off tapping the bar', async () => {
+  const hass = fakeHass(DUAL);
+  tapBar(mount({ entity: 'climate.test', bar_tap: false }, hass), 10);
+  await tick();
+  assert.equal(hass.calls.length, 0);
+});
+
 test('single setpoint: one TARGET stepper sends temperature', async () => {
   const hass = fakeHass(SINGLE);
   const el = mount({ entity: 'climate.furnace' }, hass);

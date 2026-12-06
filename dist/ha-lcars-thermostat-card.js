@@ -17,6 +17,14 @@ const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 /* Pure logic (exported for tests)                                          */
 /* ------------------------------------------------------------------------ */
 
+/** How long a sent change may go unconfirmed before the card shows the thermostat's own value again. */
+const CONFIRM_TIMEOUT_MS = 8000;
+/** A preset, fan or swing row with more options than this becomes a dropdown. */
+const DROPDOWN_OVER = 6;
+/** HVAC modes where the bar shows humidity, and where it offers a TEMP / HUMIDITY switch. */
+const DEFAULT_HUMIDITY_MODES = ['dry'];
+const DEFAULT_HUMIDITY_TOGGLE_MODES = ['auto'];
+
 export const HVAC_MODE_ORDER = ['heat_cool', 'auto', 'heat', 'cool', 'dry', 'fan_only', 'off'];
 
 /**
@@ -195,18 +203,23 @@ export function percent(value, min, max) {
  */
 export function barView(hvacMode, attrs, config = {}, chosen = null) {
   if (!isNum(attrs?.humidity)) return 'temperature';
-  const forced = config.humidity_modes ?? ['dry'];
-  const toggled = config.humidity_toggle_modes ?? ['auto'];
+  const { forced, toggled } = humidityModes(config);
   if (forced.includes(hvacMode)) return 'humidity';
   if (toggled.includes(hvacMode)) return chosen === 'humidity' ? 'humidity' : 'temperature';
   return 'temperature';
 }
 
+function humidityModes(config) {
+  return {
+    forced: config.humidity_modes ?? DEFAULT_HUMIDITY_MODES,
+    toggled: config.humidity_toggle_modes ?? DEFAULT_HUMIDITY_TOGGLE_MODES,
+  };
+}
+
 /** True when the bar offers a TEMP / HUMIDITY switch in this mode. */
 export function hasViewToggle(hvacMode, attrs, config = {}) {
   if (!isNum(attrs?.humidity)) return false;
-  const forced = config.humidity_modes ?? ['dry'];
-  const toggled = config.humidity_toggle_modes ?? ['auto'];
+  const { forced, toggled } = humidityModes(config);
   return toggled.includes(hvacMode) && !forced.includes(hvacMode);
 }
 
@@ -333,9 +346,22 @@ const Base = globalThis.HTMLElement ?? class {};
 /* ------------------------------------------------------------------------ */
 
 export class LcarsThermostatCard extends Base {
+  /*
+   * The life of a setpoint change:
+   * 1. A tap (_nudge, _barTap) goes to _queue, which merges it into _pending
+   *    ({ low, high } | { temp }, plus { humidity }) and redraws, so the new
+   *    value shows at once and blinks. _queue (re)starts _timer, the debounce.
+   * 2. When _timer fires (or the card is removed), _flush sends _pending as
+   *    one set_temperature and/or set_humidity, and starts _pendingTimeout.
+   * 3. Each state update runs _reconcilePending: once the entity reports
+   *    every pending value and no debounce is running, _pending is cleared.
+   * 4. If that never happens (rejected, rounded) _pendingTimeout clears
+   *    _pending after CONFIRM_TIMEOUT_MS; a failed call clears it at once.
+   *    A new tap cancels _pendingTimeout, so it cannot clear the new change.
+   */
   constructor() {
     super();
-    this._pending = null; // { low, high } | { temp } | { humidity }
+    this._pending = null;
     this._timer = null;
     this._pendingTimeout = null;
     this._lastKey = '';
@@ -508,7 +534,7 @@ export class LcarsThermostatCard extends Base {
     this._pendingTimeout = setTimeout(() => {
       this._pending = null;
       this._render();
-    }, 8000);
+    }, CONFIRM_TIMEOUT_MS);
   }
 
   _view() {
@@ -538,16 +564,15 @@ export class LcarsThermostatCard extends Base {
   /** Tap on the bar: move the nearest setpoint to that point. */
   _barTap(ev) {
     if (this._config.bar_tap === false) return;
-    const bar = ev.currentTarget;
-    const rect = bar.getBoundingClientRect();
-    const frac = (ev.clientX - rect.left) / rect.width;
+    const rect = ev.currentTarget.getBoundingClientRect();
+    const frac = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
     if (this._view() === 'humidity') {
       const hl = humidityLimits(this._stateObj.attributes, this._config);
       this._queue({ humidity: adjustSingle(hl.min + frac * (hl.max - hl.min), hl) });
       return;
     }
     const lim = { ...this._limits(), gap: Number(this._config.gap) || 0 };
-    const value = lim.min + ((ev.clientX - rect.left) / rect.width) * (lim.max - lim.min);
+    const value = lim.min + frac * (lim.max - lim.min);
     const sp = this._setpoints();
     if (sp.mode === 'dual') {
       const which = Math.abs(value - sp.low) <= Math.abs(value - sp.high) ? 'low' : 'high';
@@ -896,7 +921,8 @@ export class LcarsThermostatCard extends Base {
     if (options.length === 0) return '';
     const current = currentMode(row, stateObj);
     // HVAC modes stay buttons by default (at most 7 values); other rows switch to a dropdown past 6.
-    const style = c.styles?.[group] ?? (group !== 'hvac_modes' && options.length > 6 ? 'dropdown' : 'buttons');
+    const style =
+      c.styles?.[group] ?? (group !== 'hvac_modes' && options.length > DROPDOWN_OVER ? 'dropdown' : 'buttons');
     const showLabel = group !== 'hvac_modes' || c.show_mode_label === true;
     const label = showLabel ? `<div class="glabel">${esc(this._label(group))}</div>` : '';
     if (style === 'dropdown') {
