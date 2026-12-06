@@ -321,7 +321,16 @@ const COLORS = {
  */
 export function colorFor(key, config = {}) {
   const own = (o) => o != null && Object.prototype.hasOwnProperty.call(o, key) && o[key];
-  return own(config.colors) || own(COLORS) || COLORS.heat_cool;
+  return cssValue(own(config.colors)) || own(COLORS) || COLORS.heat_cool;
+}
+
+/**
+ * A colour or other value from the config, made safe to put in a style
+ * attribute: characters that could end the value, the declaration or the
+ * attribute are removed. No CSS colour, var() or function needs them.
+ */
+export function cssValue(v) {
+  return v == null || v === false ? '' : String(v).replace(/[;{}"'<>\\\n\r]/g, '');
 }
 
 /* ------------------------------------------------------------------------ */
@@ -714,7 +723,7 @@ export class LcarsThermostatCard extends Base {
     const content = unavailable
       ? `<div class="warn">${esc(this._label('unavailable'))}</div>`
       : this._arrange(this._regions(stateObj));
-    const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${c.background};` : ''}`;
+    const vars = `--frame:${colorFor('frame', c)};--lbl:${colorFor('label', c)};--val:${colorFor('value', c)};--inactive:${colorFor('inactive', c)};--track:${colorFor('track', c)};${c.background ? `--bg:${cssValue(c.background)};` : ''}`;
     const side = frameSide(c.frame);
     const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''}`;
     const body = `<div class="body">${content}</div>`;

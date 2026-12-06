@@ -397,6 +397,19 @@ test('readout shows any attribute, but not inherited ones such as constructor', 
   assert.deepEqual(text(el, '.readout .rv'), ['66.0°F', '60']);
 });
 
+test('colours and background from the config cannot break out of their style', () => {
+  const bad = 'red;position:fixed" data-x="1"><img src=x>';
+  const el = mount(
+    { entity: 'climate.test', background: bad, colors: { frame: bad, heat_cool: bad, heat: bad } },
+    fakeHass(DUAL),
+  );
+  assert.ok(!$(el, 'img'), 'no element injected');
+  assert.ok(!$(el, '[data-x]'), 'no attribute injected');
+  for (const node of $$(el, '[style]')) {
+    assert.ok(!node.getAttribute('style').includes(';position'), node.getAttribute('style'));
+  }
+});
+
 test('unavailable entity shows a warning and no controls', () => {
   const el = mount({ entity: 'climate.test' }, fakeHass({ ...DUAL, state: 'unavailable', attributes: {} }));
   assert.ok($(el, '.warn'));

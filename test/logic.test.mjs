@@ -5,6 +5,7 @@ import {
   VERSION,
   barView,
   colorFor,
+  cssValue,
   narrowRange,
   pillMinWidth,
   hasViewToggle,
@@ -195,4 +196,14 @@ test('colorFor ignores inherited properties such as constructor', () => {
     assert.equal(colorFor(key, { colors: {} }), dflt, `${key} with colors`);
   }
   assert.equal(colorFor('constructor', { colors: { constructor: 'gold' } }), 'gold', 'unless configured');
+});
+
+test('cssValue keeps colours and removes what could end the value or attribute', () => {
+  assert.equal(cssValue('#ff7700'), '#ff7700');
+  assert.equal(cssValue('rgb(10, 20, 30)'), 'rgb(10, 20, 30)');
+  assert.equal(cssValue('var(--lcars-orange, #f70)'), 'var(--lcars-orange, #f70)');
+  assert.equal(cssValue('red; position: fixed'), 'red position: fixed');
+  assert.equal(cssValue('red" onclick="x'), 'red onclick=x');
+  assert.equal(cssValue('</style><b>'), '/styleb');
+  assert.equal(cssValue(undefined), '');
 });
