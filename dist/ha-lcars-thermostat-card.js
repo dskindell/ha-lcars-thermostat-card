@@ -291,7 +291,10 @@ export function colorFor(key, config = {}) {
 /* ------------------------------------------------------------------------ */
 
 function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  return String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
 }
 
 function fire(node, type, detail) {
@@ -630,10 +633,9 @@ export class LcarsThermostatCard extends Base {
     const side = frameSide(c.frame);
     const cls = `card ${c.layout === 'compact' ? 'compact' : ''} ${side ? `framed ${side}` : ''}`;
     const body = `<div class="body">${parts.join('')}</div>`;
-    const inner =
-      !side
-        ? body
-        : `${this._renderHeader(this._show('name') ? name : '', actionColor, active)}
+    const inner = !side
+      ? body
+      : `${this._renderHeader(this._show('name') ? name : '', actionColor, active)}
            <div class="mid"><div class="side"></div>${body}</div>
            <div class="foot"><div class="elbow bottom"></div><div class="fbar"></div></div>`;
     this.shadowRoot.innerHTML = `${STYLE}<div class="${cls}" style="${vars}">${inner}</div>`;
@@ -668,14 +670,23 @@ export class LcarsThermostatCard extends Base {
       const on = f.state != null ? s.state === String(f.state) : s.state === 'on';
       if (!on && f.hide_inactive !== false) continue;
       const label = f.name ?? s.attributes.friendly_name ?? f.entity;
-      out.push(`<span class="fault ${on ? 'on' : ''}" data-entity="${esc(f.entity)}">${esc(String(label).toUpperCase())}</span>`);
+      out.push(
+        `<span class="fault ${on ? 'on' : ''}" data-entity="${esc(f.entity)}">${esc(String(label).toUpperCase())}</span>`,
+      );
     }
     return out.length ? `<div class="faults">${out.join('')}</div>` : '';
   }
 
   _renderReadout(a, stateObj, actionColor) {
     const c = this._config;
-    const items = c.readout ?? ['current_temperature', 'current_humidity', 'hvac_action', 'hvac_mode', 'preset_mode', 'fan_mode'];
+    const items = c.readout ?? [
+      'current_temperature',
+      'current_humidity',
+      'hvac_action',
+      'hvac_mode',
+      'preset_mode',
+      'fan_mode',
+    ];
     const cells = [];
     const u = this._unit;
     for (const key of items) {
@@ -729,7 +740,9 @@ export class LcarsThermostatCard extends Base {
           label = String(key).replace(/_/g, ' ').toUpperCase();
           value = prettyName(a[key], c.names);
       }
-      cells.push(`<div class="rk">${esc(label)}</div><div class="rv" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div>`);
+      cells.push(
+        `<div class="rk">${esc(label)}</div><div class="rv" ${color ? `style="color:${color}"` : ''}>${esc(value)}</div>`,
+      );
     }
     return cells.length ? `<div class="readout">${cells.join('')}</div>` : '';
   }
@@ -860,7 +873,9 @@ export class LcarsThermostatCard extends Base {
     const label = showLabel ? `<div class="glabel">${esc(this._label(group))}</div>` : '';
     if (style === 'dropdown') {
       const opts = options
-        .map((o) => `<option value="${esc(o)}" ${o === current ? 'selected' : ''}>${esc(prettyName(o, c.names))}</option>`)
+        .map(
+          (o) => `<option value="${esc(o)}" ${o === current ? 'selected' : ''}>${esc(prettyName(o, c.names))}</option>`,
+        )
         .join('');
       return `<div class="group">${label}<select data-act="mode" data-group="${group}">${opts}</select></div>`;
     }
@@ -882,9 +897,11 @@ export class LcarsThermostatCard extends Base {
       if (!st) continue;
       let v = s.attribute ? st.attributes[s.attribute] : st.state;
       if (isNum(v) && isNum(s.decimals)) v = formatNumber(v, Number(s.decimals));
-      const unit = s.unit ?? (s.attribute ? '' : st.attributes.unit_of_measurement ?? '');
+      const unit = s.unit ?? (s.attribute ? '' : (st.attributes.unit_of_measurement ?? ''));
       const label = s.name ?? st.attributes.friendly_name ?? s.entity;
-      rows.push(`<div class="rk" data-entity="${esc(s.entity)}">${esc(String(label).toUpperCase())}</div><div class="rv" data-entity="${esc(s.entity)}">${esc(String(v).toUpperCase())}${esc(unit)}</div>`);
+      rows.push(
+        `<div class="rk" data-entity="${esc(s.entity)}">${esc(String(label).toUpperCase())}</div><div class="rv" data-entity="${esc(s.entity)}">${esc(String(v).toUpperCase())}${esc(unit)}</div>`,
+      );
     }
     return rows.length ? `<div class="readout sensors">${rows.join('')}</div>` : '';
   }
@@ -930,16 +947,18 @@ export class LcarsThermostatCard extends Base {
         this._render();
       }),
     );
-    root.querySelector('[data-act="title"] .title')?.addEventListener('click', () =>
-      this._action(this._config.tap_action, this._config.entity),
-    );
+    root
+      .querySelector('[data-act="title"] .title')
+      ?.addEventListener('click', () => this._action(this._config.tap_action, this._config.entity));
     root.querySelector('[data-act="toggle"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this._hass.callService('homeassistant', 'toggle', { entity_id: this._config.toggle.entity });
     });
-    root.querySelectorAll('[data-entity]').forEach((el) =>
-      el.addEventListener('click', () => fire(this, 'hass-more-info', { entityId: el.dataset.entity })),
-    );
+    root
+      .querySelectorAll('[data-entity]')
+      .forEach((el) =>
+        el.addEventListener('click', () => fire(this, 'hass-more-info', { entityId: el.dataset.entity })),
+      );
   }
 }
 
@@ -1066,13 +1085,16 @@ export class LcarsThermostatCardEditor extends Base {
 
   _schema() {
     const a = this._hass?.states?.[this._config?.entity]?.attributes ?? {};
-    const multi = (list) => ({ select: { multiple: true, mode: 'list', options: (list ?? []).map((v) => ({ value: v, label: prettyName(v) })) } });
+    const multi = (list) => ({
+      select: { multiple: true, mode: 'list', options: (list ?? []).map((v) => ({ value: v, label: prettyName(v) })) },
+    });
     const groups = [];
     if (a.hvac_modes?.length) groups.push({ name: 'hvac_modes', selector: multi(a.hvac_modes) });
     if (a.preset_modes?.length) groups.push({ name: 'preset_modes', selector: multi(a.preset_modes) });
     if (a.fan_modes?.length) groups.push({ name: 'fan_modes', selector: multi(a.fan_modes) });
     if (a.swing_modes?.length) groups.push({ name: 'swing_modes', selector: multi(a.swing_modes) });
-    if (a.swing_horizontal_modes?.length) groups.push({ name: 'swing_horizontal_modes', selector: multi(a.swing_horizontal_modes) });
+    if (a.swing_horizontal_modes?.length)
+      groups.push({ name: 'swing_horizontal_modes', selector: multi(a.swing_horizontal_modes) });
     return [
       { name: 'entity', required: true, selector: { entity: { domain: 'climate' } } },
       { name: 'name', selector: { text: {} } },
@@ -1080,8 +1102,31 @@ export class LcarsThermostatCardEditor extends Base {
         type: 'grid',
         name: '',
         schema: [
-          { name: 'layout', selector: { select: { mode: 'dropdown', options: [{ value: 'full', label: 'Full' }, { value: 'compact', label: 'Compact' }] } } },
-          { name: 'frame', selector: { select: { mode: 'dropdown', options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'none', label: 'None' }] } } },
+          {
+            name: 'layout',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: 'full', label: 'Full' },
+                  { value: 'compact', label: 'Compact' },
+                ],
+              },
+            },
+          },
+          {
+            name: 'frame',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: 'left', label: 'Left' },
+                  { value: 'right', label: 'Right' },
+                  { value: 'none', label: 'None' },
+                ],
+              },
+            },
+          },
         ],
       },
       {
@@ -1098,7 +1143,10 @@ export class LcarsThermostatCardEditor extends Base {
               { name: 'min', selector: { number: { mode: 'box', step: 0.5 } } },
               { name: 'max', selector: { number: { mode: 'box', step: 0.5 } } },
               { name: 'gap', selector: { number: { min: 0, max: 10, step: 0.5, mode: 'box' } } },
-              { name: 'debounce', selector: { number: { min: 0, max: 5000, step: 100, mode: 'box', unit_of_measurement: 'ms' } } },
+              {
+                name: 'debounce',
+                selector: { number: { min: 0, max: 5000, step: 100, mode: 'box', unit_of_measurement: 'ms' } },
+              },
             ],
           },
         ],
@@ -1112,9 +1160,18 @@ export class LcarsThermostatCardEditor extends Base {
             type: 'grid',
             name: '',
             schema: [
-              { name: 'humidity_step', selector: { number: { min: 1, max: 10, step: 1, mode: 'box', unit_of_measurement: '%' } } },
-              { name: 'humidity_min', selector: { number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' } } },
-              { name: 'humidity_max', selector: { number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' } } },
+              {
+                name: 'humidity_step',
+                selector: { number: { min: 1, max: 10, step: 1, mode: 'box', unit_of_measurement: '%' } },
+              },
+              {
+                name: 'humidity_min',
+                selector: { number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' } },
+              },
+              {
+                name: 'humidity_max',
+                selector: { number: { min: 0, max: 100, step: 1, mode: 'box', unit_of_measurement: '%' } },
+              },
             ],
           },
         ],
@@ -1177,10 +1234,15 @@ if (globalThis.customElements) {
     window.customCards.push({
       type: CARD_TAG,
       name: 'LCARS Thermostat',
-      description: 'LCARS-style thermostat for any climate entity: comfort-band bar, ▲/▼ setpoint steppers, modes, presets, fan and swing.',
+      description:
+        'LCARS-style thermostat for any climate entity: comfort-band bar, ▲/▼ setpoint steppers, modes, presets, fan and swing.',
       preview: true,
       documentationURL: 'https://github.com/dskindell/ha-lcars-thermostat-card',
     });
   }
-  console.info(`%c LCARS-THERMOSTAT-CARD %c ${VERSION} `, 'background:#ff9966;color:#000;font-weight:700', 'background:#000;color:#ff9966');
+  console.info(
+    `%c LCARS-THERMOSTAT-CARD %c ${VERSION} `,
+    'background:#ff9966;color:#000;font-weight:700',
+    'background:#000;color:#ff9966',
+  );
 }

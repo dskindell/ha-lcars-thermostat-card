@@ -1,6 +1,6 @@
 // Render tests: build the real card in a simulated browser, with fake
 // thermostats, and check what it draws and which actions it calls.
-import { test, before, after, mock } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
@@ -109,7 +109,11 @@ test('▲ on heat sends one set_temperature with both setpoints', async () => {
   $(el, '[data-which="low"][data-dir="1"]').click();
   await tick();
   assert.deepEqual(hass.calls, [
-    { domain: 'climate', service: 'set_temperature', data: { entity_id: 'climate.test', target_temp_low: 65.5, target_temp_high: 70 } },
+    {
+      domain: 'climate',
+      service: 'set_temperature',
+      data: { entity_id: 'climate.test', target_temp_low: 65.5, target_temp_high: 70 },
+    },
   ]);
 });
 
@@ -126,7 +130,7 @@ test('taps are collected and sent once after the debounce', async () => {
   assert.equal(hass.calls[0].data.target_temp_high, 71.5);
 });
 
-test('an edit made just before the last edit\'s timeout is still sent', (t) => {
+test("an edit made just before the last edit's timeout is still sent", (t) => {
   // The card drops an unconfirmed local value 8 s after sending it. A new
   // edit queued just before then must not be cleared with it.
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -164,7 +168,11 @@ test('taps waiting out the debounce are sent when the card is removed', (t) => {
   assert.equal(hass.calls.length, 0);
   el.remove();
   assert.deepEqual(hass.calls, [
-    { domain: 'climate', service: 'set_temperature', data: { entity_id: 'climate.test', target_temp_low: 65, target_temp_high: 70.5 } },
+    {
+      domain: 'climate',
+      service: 'set_temperature',
+      data: { entity_id: 'climate.test', target_temp_low: 65, target_temp_high: 70.5 },
+    },
   ]);
   t.mock.timers.tick(1000);
   assert.equal(hass.calls.length, 1, 'not sent a second time');
@@ -215,11 +223,18 @@ test('hvac_modes and preset_modes options restrict and hide rows', () => {
 test('dry mode: the bar shows humidity and the stepper sets it', async () => {
   const hass = fakeHass(withState(DUAL, 'dry'));
   const el = mount({ entity: 'climate.test' }, hass);
-  assert.ok(text(el, '.tick span').every((t) => t.endsWith('%')), 'humidity scale');
+  assert.ok(
+    text(el, '.tick span').every((t) => t.endsWith('%')),
+    'humidity scale',
+  );
   assert.deepEqual(text(el, '.stepper .slabel'), ['TARGET HUM']);
   $(el, '[data-which="humidity"][data-dir="1"]').click();
   await tick();
-  assert.deepEqual(hass.calls[0], { domain: 'climate', service: 'set_humidity', data: { entity_id: 'climate.test', humidity: 46 } });
+  assert.deepEqual(hass.calls[0], {
+    domain: 'climate',
+    service: 'set_humidity',
+    data: { entity_id: 'climate.test', humidity: 46 },
+  });
 });
 
 test('auto mode: TEMP / HUMIDITY switch changes the bar', () => {

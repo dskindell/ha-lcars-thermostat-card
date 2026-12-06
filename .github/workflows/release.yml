@@ -4,7 +4,7 @@ name: Release
 # version in package.json and in the card, and the tests must pass.
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
 
 permissions:
   contents: write

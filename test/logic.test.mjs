@@ -71,8 +71,16 @@ test('adjustSingle clamps and snaps', () => {
 });
 
 test('temperatureLimits: config wins, then attributes, then unit defaults', () => {
-  assert.deepEqual(temperatureLimits({ min_temp: 64, max_temp: 75, target_temp_step: 0.5 }, {}, '°F'), { step: 0.5, min: 64, max: 75 });
-  assert.deepEqual(temperatureLimits({ min_temp: 64, max_temp: 75 }, { step: 1, max: 72 }, '°F'), { step: 1, min: 64, max: 72 });
+  assert.deepEqual(temperatureLimits({ min_temp: 64, max_temp: 75, target_temp_step: 0.5 }, {}, '°F'), {
+    step: 0.5,
+    min: 64,
+    max: 75,
+  });
+  assert.deepEqual(temperatureLimits({ min_temp: 64, max_temp: 75 }, { step: 1, max: 72 }, '°F'), {
+    step: 1,
+    min: 64,
+    max: 72,
+  });
   assert.deepEqual(temperatureLimits({}, {}, '°C'), { step: 0.5, min: 7, max: 35 });
   assert.deepEqual(temperatureLimits({}, {}, '°F'), { step: 1, min: 45, max: 95 });
 });
