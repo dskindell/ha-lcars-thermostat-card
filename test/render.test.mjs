@@ -211,6 +211,46 @@ test('mode, preset and fan buttons call their actions', async () => {
   );
 });
 
+test('swing and horizontal swing buttons call their actions', async () => {
+  const hass = fakeHass(
+    withState(DUAL, 'cool', {
+      swing_modes: ['off', 'vertical'],
+      swing_mode: 'off',
+      swing_horizontal_modes: ['off', 'wide'],
+      swing_horizontal_mode: 'wide',
+    }),
+  );
+  const el = mount({ entity: 'climate.test' }, hass);
+  assert.equal($(el, '[data-group="swing_horizontal_modes"].on').dataset.value, 'wide');
+  assert.deepEqual(text(el, '.glabel'), ['PRESET', 'FAN', 'SWING', 'H-SWING']);
+  $(el, '[data-group="swing_modes"][data-value="vertical"]').click();
+  $(el, '[data-group="swing_horizontal_modes"][data-value="off"]').click();
+  await tick();
+  assert.deepEqual(
+    hass.calls.map((c) => [c.service, c.data]),
+    [
+      ['set_swing_mode', { entity_id: 'climate.test', swing_mode: 'vertical' }],
+      ['set_swing_horizontal_mode', { entity_id: 'climate.test', swing_horizontal_mode: 'off' }],
+    ],
+  );
+});
+
+test('the editor offers a mode list for each row the entity has', () => {
+  const editor = document.createElement('ha-lcars-thermostat-card-editor');
+  editor.hass = fakeHass(DUAL);
+  editor.setConfig({ entity: 'climate.test' });
+  const form = editor.querySelector('ha-form');
+  const modes = form.schema.find((s) => s.title?.startsWith('Modes shown'));
+  assert.deepEqual(
+    modes.schema.map((s) => [s.name, form.computeLabel(s)]),
+    [
+      ['hvac_modes', 'HVAC modes'],
+      ['preset_modes', 'Presets'],
+      ['fan_modes', 'Fan modes'],
+    ],
+  );
+});
+
 test('hvac_modes and preset_modes options restrict and hide rows', () => {
   const el = mount({ entity: 'climate.test', hvac_modes: ['off', 'heat_cool'], preset_modes: false }, fakeHass(DUAL));
   assert.deepEqual(

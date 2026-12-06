@@ -19,6 +19,35 @@ const EDITOR_TAG = 'ha-lcars-thermostat-card-editor';
 
 export const HVAC_MODE_ORDER = ['heat_cool', 'auto', 'heat', 'cool', 'dry', 'fan_only', 'off'];
 
+/**
+ * The rows of mode buttons, in the order the card draws them. `key` is both
+ * the row's config option and the entity attribute listing its options.
+ * `field` is the attribute holding the selected option (for HVAC modes, the
+ * entity's state) and the field of the `service` that selects one. `label`
+ * is the row's default label on the card, `editorLabel` its name in the
+ * visual editor.
+ */
+export const MODE_ROWS = [
+  { key: 'hvac_modes', field: 'hvac_mode', service: 'set_hvac_mode', label: 'MODE', editorLabel: 'HVAC modes' },
+  { key: 'preset_modes', field: 'preset_mode', service: 'set_preset_mode', label: 'PRESET', editorLabel: 'Presets' },
+  { key: 'fan_modes', field: 'fan_mode', service: 'set_fan_mode', label: 'FAN', editorLabel: 'Fan modes' },
+  { key: 'swing_modes', field: 'swing_mode', service: 'set_swing_mode', label: 'SWING', editorLabel: 'Swing modes' },
+  {
+    key: 'swing_horizontal_modes',
+    field: 'swing_horizontal_mode',
+    service: 'set_swing_horizontal_mode',
+    label: 'H-SWING',
+    editorLabel: 'Horizontal swing modes',
+  },
+];
+
+const modeRow = (key) => MODE_ROWS.find((r) => r.key === key);
+
+/** The selected option of a mode row: the HVAC mode is the entity's state. */
+export function currentMode(row, stateObj) {
+  return row.key === 'hvac_modes' ? stateObj?.state : stateObj?.attributes?.[row.field];
+}
+
 const DEFAULT_LABELS = {
   heat: 'HEAT',
   cool: 'COOL',
@@ -33,11 +62,7 @@ const DEFAULT_LABELS = {
   swing: 'SWING',
   swing_horizontal: 'H-SWING',
   now: 'NOW',
-  hvac_modes: 'MODE',
-  preset_modes: 'PRESET',
-  fan_modes: 'FAN',
-  swing_modes: 'SWING',
-  swing_horizontal_modes: 'H-SWING',
+  ...Object.fromEntries(MODE_ROWS.map((r) => [r.key, r.label])),
   unavailable: 'UNAVAILABLE',
   temperature_view: 'TEMP',
   humidity_view: 'HUMIDITY',
@@ -534,15 +559,9 @@ export class LcarsThermostatCard extends Base {
   }
 
   _setMode(group, value) {
-    const svc = {
-      hvac_modes: ['set_hvac_mode', 'hvac_mode'],
-      preset_modes: ['set_preset_mode', 'preset_mode'],
-      fan_modes: ['set_fan_mode', 'fan_mode'],
-      swing_modes: ['set_swing_mode', 'swing_mode'],
-      swing_horizontal_modes: ['set_swing_horizontal_mode', 'swing_horizontal_mode'],
-    }[group];
-    if (!svc) return;
-    this._call('climate', svc[0], { [svc[1]]: value }).catch((err) =>
+    const row = modeRow(group);
+    if (!row) return;
+    this._call('climate', row.service, { [row.field]: value }).catch((err) =>
       fire(this, 'hass-notification', { message: `LCARS thermostat: ${err?.message ?? err}` }),
     );
   }
@@ -624,8 +643,8 @@ export class LcarsThermostatCard extends Base {
       if (this._show('bar')) parts.push(humidityView ? this._renderHumidityBar(a) : this._renderBar(a));
       if (humidityView) parts.push(this._renderHumidity(a));
       else if (this._show('setpoints')) parts.push(this._renderSteppers());
-      for (const g of ['hvac_modes', 'preset_modes', 'fan_modes', 'swing_modes', 'swing_horizontal_modes']) {
-        if (this._show(g)) parts.push(this._renderGroup(g, a, stateObj));
+      for (const row of MODE_ROWS) {
+        if (this._show(row.key)) parts.push(this._renderGroup(row, stateObj));
       }
       if (this._show('sensors')) parts.push(this._renderSensors());
     }
@@ -854,19 +873,13 @@ export class LcarsThermostatCard extends Base {
       </div></div>`;
   }
 
-  _renderGroup(group, a, stateObj) {
+  _renderGroup(row, stateObj) {
     const c = this._config;
-    const attrList = group === 'hvac_modes' ? a.hvac_modes : a[group];
-    let options = filterOptions(attrList, c[group]);
+    const group = row.key;
+    let options = filterOptions(stateObj.attributes[group], c[group]);
     if (group === 'hvac_modes' && !Array.isArray(c[group])) options = sortHvacModes(options);
     if (options.length === 0) return '';
-    const current = {
-      hvac_modes: stateObj.state,
-      preset_modes: a.preset_mode,
-      fan_modes: a.fan_mode,
-      swing_modes: a.swing_mode,
-      swing_horizontal_modes: a.swing_horizontal_mode,
-    }[group];
+    const current = currentMode(row, stateObj);
     // HVAC modes stay buttons by default (at most 7 values); other rows switch to a dropdown past 6.
     const style = c.styles?.[group] ?? (group !== 'hvac_modes' && options.length > 6 ? 'dropdown' : 'buttons');
     const showLabel = group !== 'hvac_modes' || c.show_mode_label === true;
@@ -1088,13 +1101,7 @@ export class LcarsThermostatCardEditor extends Base {
     const multi = (list) => ({
       select: { multiple: true, mode: 'list', options: (list ?? []).map((v) => ({ value: v, label: prettyName(v) })) },
     });
-    const groups = [];
-    if (a.hvac_modes?.length) groups.push({ name: 'hvac_modes', selector: multi(a.hvac_modes) });
-    if (a.preset_modes?.length) groups.push({ name: 'preset_modes', selector: multi(a.preset_modes) });
-    if (a.fan_modes?.length) groups.push({ name: 'fan_modes', selector: multi(a.fan_modes) });
-    if (a.swing_modes?.length) groups.push({ name: 'swing_modes', selector: multi(a.swing_modes) });
-    if (a.swing_horizontal_modes?.length)
-      groups.push({ name: 'swing_horizontal_modes', selector: multi(a.swing_horizontal_modes) });
+    const groups = MODE_ROWS.filter((r) => a[r.key]?.length).map((r) => ({ name: r.key, selector: multi(a[r.key]) }));
     return [
       { name: 'entity', required: true, selector: { entity: { domain: 'climate' } } },
       { name: 'name', selector: { text: {} } },
@@ -1199,11 +1206,7 @@ export class LcarsThermostatCardEditor extends Base {
           humidity_min: 'Minimum',
           humidity_max: 'Maximum',
           debounce: 'Send delay',
-          hvac_modes: 'HVAC modes',
-          preset_modes: 'Presets',
-          fan_modes: 'Fan modes',
-          swing_modes: 'Swing modes',
-          swing_horizontal_modes: 'Horizontal swing modes',
+          ...Object.fromEntries(MODE_ROWS.map((r) => [r.key, r.editorLabel])),
         })[s.name] ?? s.name;
       this._form.addEventListener('value-changed', (ev) => {
         const cfg = { ...ev.detail.value };
