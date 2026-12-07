@@ -1212,7 +1212,10 @@ const STYLE = `<style>
 .right.framed .body { padding:6px 0 6px 8px; }
 .hbar { flex:1; height:var(--head-bar); background:var(--frame); }
 .hrow { position:absolute; left:calc(var(--elbow-w) + 10px); right:8px; bottom:0; display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; }
-.hrow .title { font-size:24px; line-height:1; color:var(--frame); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Antonio's letters reach just below the baseline, which sits on the bottom of a
+   line-height:1 box: the padding gives overflow:hidden room for them, and the
+   negative margin keeps the text where it was. */
+.hrow .title { font-size:24px; line-height:1; color:var(--frame); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:0.2em; margin-bottom:-0.2em; }
 .lamp { width:28px; height:14px; border-radius:7px; margin-bottom:4px; flex:0 0 auto; }
 .lamp.pulse { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
