@@ -1,5 +1,7 @@
 # LCARS Thermostat Card
 
+> **Built with AI assistance.** This card was developed with heavy use of an AI coding assistant. The maintainer decided what to build and tested each change on a real Home Assistant dashboard; most of the code, tests and documentation were written by the AI, and checked with the automated test suite. Review it as you would any other code before relying on it.
+
 A thermostat card for Home Assistant in the LCARS style, for any `climate` entity.
 
 ![LCARS Thermostat Card in the HA-LCARS Picard I theme](docs/layout-default.png)
