@@ -18,6 +18,7 @@ import {
   orientationOf,
   percent,
   prettyName,
+  selectedStyle,
   setpointMode,
   snap,
   sortHvacModes,
@@ -197,6 +198,20 @@ test('colorFor ignores inherited properties such as constructor', () => {
     assert.equal(colorFor(key, { colors: {} }), dflt, `${key} with colors`);
   }
   assert.equal(colorFor('constructor', { colors: { constructor: 'gold' } }), 'gold', 'unless configured');
+});
+
+test('selectedStyle: the theme colour for a selected item, whatever the mode', () => {
+  const theme =
+    '--c:var(--lcars-ui-tertiary, var(--lcars-red, #dd4444));--t:var(--lcars-ui-tertiary-text, var(--lcars-text-dark, #000))';
+  for (const key of ['heat', 'cool', 'heat_cool', 'off', 'eco', null, 'constructor']) {
+    assert.equal(selectedStyle(key, {}), theme, String(key));
+  }
+  assert.equal(selectedStyle('heat', { colors: { heat: 'red' } }), '--c:red', 'a colour for the value comes first');
+  assert.equal(selectedStyle('cool', { colors: { heat: 'red' } }), theme, 'only for that value');
+  assert.equal(selectedStyle('cool', { colors: { selected: 'gold' } }), '--c:gold', 'then colors.selected');
+  assert.equal(selectedStyle(null, { colors: { selected: 'gold' } }), '--c:gold', 'also for a button without a value');
+  assert.equal(selectedStyle('heat', { colors: { heat: 'red', selected: 'gold' } }), '--c:red');
+  assert.equal(selectedStyle('x', { colors: { x: 'red;}' } }), '--c:red', 'made safe like other colours');
 });
 
 test('cssValue keeps colours and removes what could end the value or attribute', () => {

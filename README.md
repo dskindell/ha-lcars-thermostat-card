@@ -2,14 +2,14 @@
 
 A thermostat card for Home Assistant in the LCARS style, for any `climate` entity.
 
-![LCARS Thermostat Card in the HA-LCARS Picard II theme](docs/layout-default.png)
+![LCARS Thermostat Card in the HA-LCARS Picard I theme](docs/layout-default.png)
 
 - **Comfort-band bar.** The thermostat's whole range, with the heat-to-cool band (or the single target) and a **NOW** marker at the room temperature. Tap the bar to move the nearest setpoint there.
 - **▼ ▲ steppers** for each setpoint. Taps are collected and sent as one change after a short delay, and the value blinks until the thermostat confirms it.
 - **Dual setpoints** (`heat_cool`) and **single setpoints** (heat, cool, auto with a target), picked from what the entity reports. Heat can't pass cool; an optional minimum gap keeps them apart.
 - **HVAC modes, presets, fan modes, swing and horizontal swing**, as LCARS pill buttons or a dropdown. Show all, or pick and order the ones you want, and rename any of them.
 - **Humidity mode.** In dry mode the bar switches to humidity: the target and a NOW marker at the room humidity, with a target humidity stepper. In auto mode a **TEMP / HUMIDITY** switch above the bar picks which one you set. Both modes can be changed.
-- **Readings**: room temperature, humidity, what the system is doing (heating, cooling, idle), mode, preset, fan. A status lamp pulses while it heats or cools.
+- **Readings**: room temperature, humidity and what the system is doing (heating, cooling, idle); the mode, preset or fan, or any other attribute, can be added. A status lamp pulses while it heats or cools.
 - **Extra sensor rows**, **fault lamps** (window open, filter, low battery) and a **header toggle** for a related switch.
 - **Follows your theme.** Colours come from the [HA-LCARS](https://github.com/th3jesta/ha-lcars) variables (`--lcars-*`) and work without it too. Every colour can be overridden.
 - **Three orientations**: the default single column, a **horizontal** card for wide spaces, and a narrow **vertical** card with an upright bar.
@@ -19,29 +19,29 @@ A thermostat card for Home Assistant in the LCARS style, for any `climate` entit
 
 ### Layouts
 
-Each layout below is shown in a different [HA-LCARS](https://github.com/th3jesta/ha-lcars) theme. The card takes its colours from whichever theme you use.
+The layouts below are shown in the [HA-LCARS](https://github.com/th3jesta/ha-lcars) themes **LCARS Picard I** (grey frame) and **LCARS TNG** (wheat frame). The card takes its colours from whichever theme you use.
 
-**Default** (theme **LCARS Picard II**, shown at the top): readings, the comfort-band bar, setpoints and modes in one column.
+**Default** (theme **LCARS Picard I**, shown at the top): readings, the comfort-band bar, setpoints and modes in one column.
 
-**Horizontal** (`orientation: horizontal`, theme **LCARS Nemesis Blue**): readings, the bar and setpoints beside the mode buttons, for a wide space such as a panel view or a full-width card. In a narrow column the readings switch to two columns.
+**Horizontal** (`orientation: horizontal`, theme **LCARS TNG**): readings, the bar and setpoints beside the mode buttons, for a wide space such as a panel view or a full-width card. In a narrow column the readings switch to two columns.
 
-![Horizontal orientation in the LCARS Nemesis Blue theme](docs/layout-horizontal.png)
+![Horizontal orientation in the LCARS TNG theme](docs/layout-horizontal.png)
 
-**Vertical** (`orientation: vertical`, theme **LCARS Lower Decks I**): a narrow card, with the bar upright beside the setpoints. Tap the bar to move the nearest setpoint there, as on the horizontal bar.
+**Vertical** (`orientation: vertical`, theme **LCARS Picard I**): a narrow card, with the bar upright beside the setpoints. Tap the bar to move the nearest setpoint there, as on the horizontal bar.
 
-![Vertical orientation in the LCARS Lower Decks I theme](docs/layout-vertical.png)
+![Vertical orientation in the LCARS Picard I theme](docs/layout-vertical.png)
 
 **Compact** (`layout: compact`, theme **LCARS TNG**): the bar, the setpoints and the mode buttons, without the readings and sensors.
 
 ![Compact layout in the LCARS TNG theme](docs/layout-compact.png)
 
-**Mirrored frame** (`frame: right`, theme **LCARS Kronos**): the side bar and elbows on the right and the title on the left.
+**Mirrored frame** (`frame: right`, theme **LCARS Picard I**): the side bar and elbows on the right and the title on the left.
 
-![Mirrored frame in the LCARS Kronos theme](docs/layout-frame-right.png)
+![Mirrored frame in the LCARS Picard I theme](docs/layout-frame-right.png)
 
-**Frameless** (`frame: false`, theme **LCARS Classic**), for placing inside your own LCARS frame:
+**Frameless** (`frame: false`, theme **LCARS TNG**), for placing inside your own LCARS frame:
 
-![Frameless card in the LCARS Classic theme](docs/layout-frameless.png)
+![Frameless card in the LCARS TNG theme](docs/layout-frameless.png)
 
 ### Features
 
@@ -53,7 +53,7 @@ Each layout below is shown in a different [HA-LCARS](https://github.com/th3jesta
 
 ![Humidity view](docs/humidity.png)
 
-**Single setpoint** (a furnace in heat mode). A long list of presets becomes a dropdown.
+**Single setpoint**, in heat mode while heating, with the frame on the right.
 
 ![Single setpoint](docs/single-setpoint.png)
 
@@ -127,7 +127,7 @@ toggle:
 | `show_mode_label` | `false` | Show the MODE label above the HVAC mode row |
 | `names` | built-in | Rename any mode, preset, fan or swing value, for example `names: {eco: Economy}` |
 | `labels` | built-in | Rename the card's own words: `heat`, `cool`, `target`, `interior`, `humidity`, `target_humidity`, `status`, `mode`, `preset`, `fan`, `swing`, `now`, `unavailable`, `temperature_view`, `humidity_view`, and the row labels `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes` |
-| `readout` | temperature, humidity, action, mode, preset, fan | Which readings to show, in order: `current_temperature`, `current_humidity`, `hvac_action`, `hvac_mode`, `preset_mode`, `fan_mode`, `swing_mode`, `target_humidity`, or any attribute name |
+| `readout` | temperature, humidity, action | Which readings to show, in order: `current_temperature`, `current_humidity`, `hvac_action`, `hvac_mode`, `preset_mode`, `fan_mode`, `swing_mode`, `target_humidity`, or any attribute name |
 | `show` | all on | Hide parts: `name`, `readout`, `bar`, `setpoints`, `humidity` (the humidity view and its switch), `hvac_modes`, `preset_modes`, `fan_modes`, `swing_modes`, `swing_horizontal_modes`, `sensors`, `faults` (for example `show: {bar: false}`) |
 | `humidity_step` | entity's `target_humidity_step`, else 1 | Step for the target humidity stepper |
 | `humidity_min`, `humidity_max` | entity's `min_humidity`, `max_humidity` | Range of the humidity bar and stepper. Like `min`/`max`, it can narrow the thermostat's range but not widen it |
@@ -137,7 +137,7 @@ toggle:
 | `faults` | none | Lamps: `entity`, `name`, `state` (default `on`), `hide_inactive` (default `true`). A lamp lights alert red and pulses while active |
 | `toggle` | none | A pill in the header that toggles another entity: `entity`, `name` |
 | `tap_action` | `more-info` | What tapping the title does: `more-info`, `navigate`, `url`, `toggle`, `perform-action`, `none` |
-| `colors` | HA-LCARS | Override any colour by key: `heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`, `humidity`, `heating`, `cooling`, `idle`, `frame`, `label`, `value`, `inactive`, `track`, `fault`, `now`, or a preset name. Values are any CSS colour or `var(--…)` |
+| `colors` | HA-LCARS | Override any colour by key: `heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`, `humidity`, `heating`, `cooling`, `idle`, `selected`, `frame`, `label`, `value`, `inactive`, `track`, `fault`, `now`, or a preset name. Values are any CSS colour or `var(--…)`. A selected button uses the colour given for its value (`heat`, a preset name, …), then `selected` |
 
 ## Colours
 
@@ -146,7 +146,8 @@ With HA-LCARS installed, the card uses its colour names, so it follows the theme
 | Part | Variable |
 |---|---|
 | Frame, values | `--lcars-ui-primary` |
-| Labels, HEAT·COOL mode | `--lcars-ui-secondary` |
+| Labels | `--lcars-ui-secondary` |
+| Selected buttons (modes, presets, fan, the switches), as HA-LCARS colours the selected sidebar item | `--lcars-ui-tertiary`, with `--lcars-ui-tertiary-text` |
 | Heat | `--lcars-orange` |
 | Cool | `--lcars-blue` |
 | Bar track, inactive buttons | `--lcars-ui-quaternary`, `--lcars-gray` |
@@ -178,7 +179,7 @@ Every push and pull request runs the tests, the lint, format and type checks, an
 
 ### Screenshots
 
-`scripts/screenshots.mjs` takes the layout screenshots in `docs/`: the real card in headless Chromium, with a fake thermostat and each layout's HA-LCARS theme (read from HA-LCARS's `lcars.yaml`). Playwright is not a dependency of the project, so install it first:
+`scripts/screenshots.mjs` takes the screenshots in `docs/`: the real card in headless Chromium, with a fake thermostat and each screenshot's HA-LCARS theme (read from HA-LCARS's `lcars.yaml`). Playwright is not a dependency of the project, so install it first:
 
 ```sh
 npm i --no-save playwright

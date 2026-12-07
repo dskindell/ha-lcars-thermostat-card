@@ -1,4 +1,4 @@
-// Take the README screenshots: the real card in headless Chromium, with a
+// Take the README screenshots in docs/: the real card in headless Chromium, with a
 // fake thermostat and the colours of an HA-LCARS theme.
 //
 //   npm i --no-save playwright && npx playwright install chromium
@@ -37,7 +37,7 @@ const THERMOSTAT = {
   last_updated: '1',
   attributes: {
     friendly_name: 'Home',
-    hvac_modes: ['heat_cool', 'heat', 'cool', 'dry', 'fan_only', 'off'],
+    hvac_modes: ['heat_cool', 'heat', 'cool', 'auto', 'dry', 'fan_only', 'off'],
     hvac_action: 'idle',
     current_temperature: 66,
     current_humidity: 58,
@@ -56,31 +56,39 @@ const THERMOSTAT = {
  * optionally the card's width and changes to the thermostat (state, attributes).
  */
 const SHOTS = [
-  { file: 'layout-default.png', theme: 'LCARS Picard II', config: {} },
-  { file: 'layout-horizontal.png', theme: 'LCARS Nemesis Blue', config: { orientation: 'horizontal' }, width: 1000 },
-  { file: 'layout-vertical.png', theme: 'LCARS Lower Decks I', config: { orientation: 'vertical' }, width: 320 },
+  { file: 'layout-default.png', theme: 'LCARS Picard I', config: {} },
+  { file: 'layout-horizontal.png', theme: 'LCARS TNG', config: { orientation: 'horizontal' }, width: 1000 },
+  { file: 'layout-vertical.png', theme: 'LCARS Picard I', config: { orientation: 'vertical' }, width: 320 },
   { file: 'layout-compact.png', theme: 'LCARS TNG', config: { layout: 'compact' } },
-  { file: 'layout-frame-right.png', theme: 'LCARS Kronos', config: { frame: 'right' } },
-  { file: 'layout-frameless.png', theme: 'LCARS Classic', config: { frame: false } },
-];
-
-/** More states, for comparing two versions of the card (--check). */
-const CHECK_SHOTS = [
-  { file: 'check-auto.png', theme: 'LCARS Default', config: {}, state: 'auto', attributes: { humidity: 45 } },
-  { file: 'check-dry.png', theme: 'LCARS Default', config: {}, state: 'dry', attributes: { humidity: 45 } },
+  { file: 'layout-frame-right.png', theme: 'LCARS Picard I', config: { frame: 'right' } },
+  { file: 'layout-frameless.png', theme: 'LCARS TNG', config: { frame: false } },
+  { file: 'auto-humidity-switch.png', theme: 'LCARS TNG', config: {}, state: 'auto', attributes: { humidity: 45 } },
+  { file: 'humidity.png', theme: 'LCARS Picard I', config: {}, state: 'dry', attributes: { humidity: 45 } },
   {
-    file: 'check-single.png',
-    theme: 'LCARS Default',
+    file: 'single-setpoint.png',
+    theme: 'LCARS TNG',
     config: { frame: 'right' },
     state: 'heat',
     attributes: { hvac_action: 'heating', target_temp_low: null, target_temp_high: null, temperature: 68 },
   },
+];
+
+/** More states, for comparing two versions of the card (--check). */
+const CHECK_SHOTS = [
   { file: 'check-compact-frameless.png', theme: 'LCARS Default', config: { layout: 'compact', frame: false } },
   {
     file: 'check-vertical-dry.png',
     theme: 'LCARS Default',
     config: { orientation: 'vertical', frame: 'right' },
     state: 'dry',
+    attributes: { humidity: 45 },
+    width: 320,
+  },
+  {
+    file: 'check-vertical-auto.png',
+    theme: 'LCARS Default',
+    config: { orientation: 'vertical' },
+    state: 'auto',
     attributes: { humidity: 45 },
     width: 320,
   },
