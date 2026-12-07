@@ -99,6 +99,7 @@ test('dual setpoints: heat and cool steppers, bar, NOW marker and all modes', ()
   assert.ok($(el, '.bar .now'), 'NOW marker on the bar');
   assert.equal($$(el, '.pills [data-group="hvac_modes"]').length, 7, 'every HVAC mode is a button');
   assert.equal($(el, '[data-group="hvac_modes"].on').dataset.value, 'heat_cool');
+  assert.match($(el, '[data-group="hvac_modes"].on').getAttribute('style'), /--c:var\(--lcars-ui-tertiary/);
   assert.ok(!$(el, '[data-which="humidity"]'), 'no humidity stepper outside dry and auto');
   assert.ok(!$(el, '.viewtoggle'), 'no TEMP / HUMIDITY switch outside auto');
 });
@@ -498,10 +499,22 @@ test('vertical: the bar stands upright beside the steppers', () => {
   const upright = $(el, '.body > .upright');
   assert.deepEqual(
     [...upright.children].map((n) => n.className),
-    ['barwrap', 'steppers'],
+    ['barwrap', 'controls'],
   );
+  assert.ok($(el, '.upright > .controls > .steppers'));
   assert.equal($(el, '.bar').getAttribute('aria-orientation'), 'vertical');
   assert.ok($$(el, '.tick').length <= 8, 'at most 8 scale labels');
+});
+
+test('vertical: in auto the TEMP / HUMIDITY switch sits just above the steppers', () => {
+  const hass = fakeHass({ ...DUAL, state: 'auto', attributes: { ...DUAL.attributes, humidity: 45 } });
+  const el = mount({ entity: 'climate.test', orientation: 'vertical' }, hass);
+  const side = $(el, '.upright > .controls');
+  assert.deepEqual(
+    [...side.children].map((n) => n.className),
+    ['viewtoggle', 'steppers'],
+  );
+  assert.ok(!$(el, '.body > .viewtoggle'), 'not above the bar');
 });
 
 test('vertical compact: the bar stands upright beside the steppers', () => {

@@ -335,6 +335,7 @@ const COLORS = {
   fan: 'var(--lcars-ice, #99ccff)',
   defrosting: 'var(--lcars-ice, #99ccff)',
   idle: 'var(--lcars-ui-primary, #ffbbaa)',
+  selected: 'var(--lcars-ui-tertiary, var(--lcars-red, #dd4444))',
   frame: 'var(--lcars-ui-primary, var(--lcars-orange, #ff9966))',
   label: 'var(--lcars-ui-secondary, #cc88ff)',
   value: 'var(--lcars-ui-primary, #ffbbaa)',
@@ -352,6 +353,25 @@ const COLORS = {
 export function colorFor(key, config = {}) {
   const own = (o) => o != null && Object.prototype.hasOwnProperty.call(o, key) && o[key];
   return cssValue(own(config.colors)) || own(COLORS) || COLORS.heat_cool;
+}
+
+/** Text on the theme's colour for a selected item (HA-LCARS sets it per theme). */
+const SELECTED_TEXT = 'var(--lcars-ui-tertiary-text, var(--lcars-text-dark, #000))';
+
+/**
+ * Style of a selected button. HA-LCARS colours a selected item, such as the
+ * current sidebar entry, with --lcars-ui-tertiary, so every selected button
+ * uses that colour and its text colour, whatever the mode. A colour the config
+ * gives the button's value (`colors: {heat: …}`) or `colors: {selected: …}`
+ * comes first. `key` is the button's value, or null for one without a value.
+ */
+export function selectedStyle(key, config = {}) {
+  const own = (k) =>
+    k != null && config.colors != null && Object.prototype.hasOwnProperty.call(config.colors, k)
+      ? cssValue(config.colors[k])
+      : '';
+  const col = own(key) || own('selected');
+  return col ? `--c:${col}` : `--c:${COLORS.selected};--t:${SELECTED_TEXT}`;
 }
 
 /**
@@ -389,14 +409,8 @@ const Base = globalThis.HTMLElement ?? /** @type {any} */ (class {});
 /* Readings                                                                 */
 /* ------------------------------------------------------------------------ */
 
-const DEFAULT_READOUT = [
-  'current_temperature',
-  'current_humidity',
-  'hvac_action',
-  'hvac_mode',
-  'preset_mode',
-  'fan_mode',
-];
+/** The modes (HVAC, preset, fan) are left out: their selected buttons already show them. */
+const DEFAULT_READOUT = ['current_temperature', 'current_humidity', 'hvac_action'];
 
 /** A mode-like attribute by its display name, or null when it is not set. */
 const named = (card, v) => (v ? prettyName(v, card._config.names) : null);
@@ -865,8 +879,11 @@ export class LcarsThermostatCard extends Base {
           .map((col) => `<div class="col">${col}</div>`)
           .join('');
       case 'vertical': {
-        const controls = r.bar ? `<div class="upright">${r.bar}${r.setpoints}</div>` : r.setpoints;
-        return [r.faults, r.readout, r.viewToggle, controls, r.modes, r.sensors].join('');
+        // The TEMP / HUMIDITY switch sits just above the steppers it changes, beside the bar.
+        const controls = r.bar
+          ? `<div class="upright">${r.bar}<div class="controls">${r.viewToggle}${r.setpoints}</div></div>`
+          : r.setpoints;
+        return [r.faults, r.readout, controls, r.modes, r.sensors].join('');
       }
       default:
         return [r.faults, r.readout, r.viewToggle, r.bar, r.setpoints, r.modes, r.sensors].join('');
@@ -896,7 +913,7 @@ export class LcarsThermostatCard extends Base {
     const s = this._hass.states[t.entity];
     const on = s?.state === 'on';
     const label = t.name ?? s?.attributes?.friendly_name ?? t.entity;
-    return `<button class="pill toggle ${on ? 'on' : ''}" data-act="toggle" style="--c:${on ? colorFor('heat_cool', this._config) : COLORS.inactive}">${esc(String(label).toUpperCase())}</button>`;
+    return `<button class="pill toggle ${on ? 'on' : ''}" data-act="toggle" style="${selectedStyle(null, this._config)}">${esc(String(label).toUpperCase())}</button>`;
   }
 
   _renderFaults() {
@@ -977,9 +994,9 @@ export class LcarsThermostatCard extends Base {
     if (!hasViewToggle(s.state, s.attributes, this._config) || !this._show('humidity')) return '';
     const view = this._view();
     const c = this._config;
-    const btn = (v, label, col) =>
-      `<button class="pill sm ${view === v ? 'on' : ''}" style="--c:${col}" data-act="view" data-view="${v}" aria-pressed="${view === v}">${esc(label)}</button>`;
-    return `<div class="viewtoggle">${btn('temperature', this._label('temperature_view'), colorFor(s.state, c))}${btn('humidity', this._label('humidity_view'), colorFor('humidity', c))}</div>`;
+    const btn = (v, label, key) =>
+      `<button class="pill sm ${view === v ? 'on' : ''}" style="${selectedStyle(key, c)}" data-act="view" data-view="${v}" aria-pressed="${view === v}">${esc(label)}</button>`;
+    return `<div class="viewtoggle">${btn('temperature', this._label('temperature_view'), s.state)}${btn('humidity', this._label('humidity_view'), 'humidity')}</div>`;
   }
 
   _renderHumidityBar(a) {
@@ -1055,8 +1072,7 @@ export class LcarsThermostatCard extends Base {
     const btns = options
       .map((o, i) => {
         const on = o === current;
-        const col = colorFor(o, c);
-        return `<button class="pill ${on ? 'on' : ''}" style="--c:${col}" data-act="mode" data-group="${group}" data-value="${esc(o)}" aria-pressed="${on}" title="${esc(names[i])}"><span>${esc(names[i])}</span></button>`;
+        return `<button class="pill ${on ? 'on' : ''}" style="${selectedStyle(o, c)}" data-act="mode" data-group="${group}" data-value="${esc(o)}" aria-pressed="${on}" title="${esc(names[i])}"><span>${esc(names[i])}</span></button>`;
       })
       .join('');
     return `<div class="group">${label}<div class="pills" style="--min:${pillMinWidth(names)}px">${btns}</div></div>`;
@@ -1250,7 +1266,7 @@ const STYLE = `<style>
 .pills { display:grid; grid-template-columns:repeat(auto-fit, minmax(var(--min, 76px), 1fr)); gap:6px; }
 .pill { height:40px; border:none; border-radius:20px; background:var(--inactive); color:var(--lcars-text-light, #fff); font:inherit; font-size:16px; text-align:right; padding:0 10px 4px; display:flex; align-items:flex-end; justify-content:flex-end; cursor:pointer; white-space:nowrap; overflow:hidden; min-width:0; }
 .pill > span { overflow:hidden; text-overflow:ellipsis; }
-.pill.on { background:var(--c); color:var(--lcars-text-dark, #000); }
+.pill.on { background:var(--c); color:var(--t, var(--lcars-text-dark, #000)); }
 .pill:active { filter:brightness(1.3); }
 .viewtoggle { display:flex; justify-content:flex-end; gap:6px; margin-bottom:-8px; }
 .pill.sm { height:26px; font-size:14px; padding:0 12px 2px; border-radius:13px; min-width:90px; }
@@ -1283,6 +1299,9 @@ select { height:40px; border:none; border-radius:20px; background:var(--inactive
   .arrow.down { grid-area:down; border-radius:0 0 18px 18px; }
 }
 .upright { display:grid; grid-template-columns:auto minmax(0,1fr); gap:16px; min-height:260px; }
+.upright > .controls { display:flex; flex-direction:column; justify-content:center; gap:12px; min-width:0; }
+.controls .viewtoggle { justify-content:stretch; margin:0; }
+.controls .viewtoggle .pill.sm { flex:1 1 0; min-width:0; justify-content:center; padding:0 6px 2px; }
 .vertical .barwrap { --dir:0deg; display:grid; grid-template-columns:auto 34px auto; grid-template-areas:'ticks bar caps'; padding:8px 0; }
 .vertical .bar { grid-area:bar; height:auto; }
 .vertical .trackbg { border-radius:17px; }
