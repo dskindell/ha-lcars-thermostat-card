@@ -1231,9 +1231,17 @@ const STYLE = `<style>
 .readout.sensors .rk, .readout.sensors .rv { cursor:pointer; }
 .barwrap { position:relative; padding-top:4px; --dir:90deg; }
 .caps { position:relative; height:18px; font-size:13px; }
-.cap { position:absolute; left:calc(var(--p) * 1%); transform:translateX(-50%); white-space:nowrap; }
-.cap.lo { transform:translateX(-100%); padding-right:4px; }
-.cap.hi { transform:none; padding-left:4px; }
+/*
+ * A label stays inside the bar at every setpoint. TARGET's anchor slides with
+ * it: its left end at 0 %, its centre at 50 %, its right end at 100 %.
+ * HEAT ends 4px before its edge and COOL starts 4px after its own: each spans
+ * the bar with a spacer that gives way near an end, so the label stops there.
+ */
+.cap { position:absolute; left:calc(var(--p) * 1%); transform:translateX(calc(var(--p) * -1%)); white-space:nowrap; }
+.cap.lo, .cap.hi { left:0; right:0; transform:none; display:flex; }
+.cap.lo { justify-content:flex-end; }
+.cap.lo::after { content:''; flex:0 1 calc((100 - var(--p)) * 1% + 4px); }
+.cap.hi::before { content:''; flex:0 1 calc(var(--p) * 1% + 4px); }
 .bar { position:relative; height:26px; cursor:pointer; }
 .trackbg { position:absolute; inset:0; background:var(--track); border-radius:13px; opacity:.55; }
 .band { position:absolute; top:0; bottom:0; left:calc(var(--a) * 1%); width:calc((var(--b) - var(--a)) * 1%); }
@@ -1315,9 +1323,13 @@ select { height:40px; border:none; border-radius:20px; background:var(--inactive
 .vertical .now { left:-2px; right:-2px; top:auto; bottom:calc(var(--p) * 1%); height:3px; transform:translateY(50%); flex-direction:row; }
 .vertical .now i { width:auto; height:3px; }
 .vertical .now span { left:50%; top:auto; bottom:6px; transform:translateX(-50%); }
-.vertical .cap { left:0; bottom:calc(var(--p) * 1%); transform:translateY(50%); padding:0; }
-.vertical .cap.lo { transform:translateY(100%); padding:0; }
-.vertical .cap.hi { transform:none; padding:0; }
+.vertical .cap { left:0; bottom:calc(var(--p) * 1%); transform:translateY(50%); }
+/* HEAT below its edge, COOL above; the spacers work as across, turned upright. */
+.vertical .cap.lo, .vertical .cap.hi { top:0; bottom:0; transform:none; flex-direction:column; }
+.vertical .cap.lo { justify-content:flex-start; }
+.vertical .cap.lo::after { order:-1; flex-basis:calc((100 - var(--p)) * 1%); }
+.vertical .cap.hi { justify-content:flex-end; }
+.vertical .cap.hi::before { order:1; flex-basis:calc(var(--p) * 1%); }
 .vertical .tick { left:auto; right:0; bottom:calc(var(--p) * 1%); transform:translateY(50%); padding-right:6px; }
 .vertical .tick::before { left:auto; right:0; top:50%; width:4px; height:1px; }
 .vertical .tick.start { transform:none; }
